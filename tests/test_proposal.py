@@ -18,6 +18,7 @@ SCRIPTS = Path(__file__).resolve().parent.parent / "scripts"
 sys.path.insert(0, str(SCRIPTS))
 import deck_kit as dk  # noqa: E402
 import glossary as gl  # noqa: E402
+import plans as pl  # noqa: E402
 import proposal_kit as pk  # noqa: E402
 
 PNG = bytes.fromhex("89504e470d0a1a0a0000000d49484452000000010000000108060000001f15c489"
@@ -38,6 +39,7 @@ class ProposalTests(unittest.TestCase):
         p.first("第一個月先看到的事", feels=[dict(when="第 2–3 週", title="預訂變成訂單", text="不用再抄")],
                 weeks=[("第 1 週", "寫下驗收條件"), ("第 4 週", "同仁試跑")])
         p.roadmap("先接單，再對帳", total="約 3–4 個月", basis="現場評估後確認", phases=PHASES, source="12/5 會議")
+        p.plan(fit="線上版", why="您提到資料放雲端可以接受")
         p.asks([("指定一位窗口", "平常對接")])
         p.items(ITEMS)
         p.confirm(next_step="我會跟您約現場評估的時間。")
@@ -58,11 +60,12 @@ class ProposalTests(unittest.TestCase):
         self.assertEqual(pages[1][1], "toc-slide")
         self.assertEqual(pages[-1][1], "back-slide")
         titles = [re.sub(r"<[^>]+>", "", t) for t in re.findall(r"<h2>(.*?)</h2>", html)]
-        self.assertEqual(titles, ["目錄", "每一張訂單都不會漏", "第一個月先看到的事", "先接單，再對帳", "想請您幫忙的，只有這幾件",
+        self.assertEqual(titles, ["目錄", "每一張訂單都不會漏", "第一個月先看到的事", "先接單，再對帳", "建議用「線上版」",
+                                  "AI GO 不只有線上版：5 種方案", "想請您幫忙的，只有這幾件",
                                   "名詞說明", "完整工作清單", "照這樣進行，回覆小安就好"])
         self.assertIn("在 LINE 回覆小安：「照這樣進行」", html)
         self.assertIn("例如「A2 要改」", html)
-        self.assertIn("slides 10", log)
+        self.assertIn("slides 12", log)
         self.assertIn("承諾清單", log)
 
     def test_toc_groups_are_the_four_parts(self):
@@ -93,7 +96,7 @@ class ProposalTests(unittest.TestCase):
     def test_missing_section(self):
         p = pk.Proposal(client="展示商行", by="小安", meeting="2026-12-05", made="2026-12-06")
         p.hero("標題")
-        with self.assertRaisesRegex(pk.ProposalError, r"缺必填的部分：goal\(\)、first\(\)、roadmap\(\)、asks\(\)、items\(\)、confirm\(\)"):
+        with self.assertRaisesRegex(pk.ProposalError, r"缺必填的部分：goal\(\)、first\(\)、roadmap\(\)、plan\(\)、asks\(\)、items\(\)、confirm\(\)"):
             p.write(out=self.tmp / "x.html")
 
     def test_meeting_after_made(self):
@@ -106,6 +109,62 @@ class ProposalTests(unittest.TestCase):
             p.goal("很" * 31, outcomes=[("a", "b"), ("c", "d")])
         with self.assertRaisesRegex(pk.ProposalError, "標題 ≤ 30 字"):
             p.hero("長" * 31)
+
+    # ── 適合的方案（預設要放）──
+    def test_plan_is_required_by_default(self):
+        p = self.base()
+        p._plan = None
+        with self.assertRaisesRegex(pk.ProposalError, r'缺必填的部分：plan\(\)（方案介紹預設要放.*skip="原因"'):
+            p.write(out=self.tmp / "x.html")
+
+    def test_plan_pages_show_fit_and_all_plans(self):
+        p = self.base()
+        p.plan(fit="地端安裝版+AI 仍用線上", why="資料要留在店裡的主機", alt="線上版", alt_why="想先試用可以從這個開始")
+        html, log = self.write(p)
+        self.assertIn("<h2>建議用「地端安裝版＋AI 仍用線上」</h2>", html)      # 半形加號也認得，顯示用公版的名字
+        page = html[html.index("<h2>AI GO 不只有線上版：5 種方案</h2>"):html.index("<h2>想請您幫忙的")]
+        self.assertEqual(len(re.findall(r"<th[ >]", page)), 6)
+        self.assertIn('<th class="fit">地端安裝版＋AI 仍用線上 <span class="chip info">建議</span></th>', page)
+        self.assertIn('<th class="alt">線上版</th>', page)
+        self.assertEqual(page.count('<td class="fit">'), len(p.plans["rows"]))
+        self.assertIn("約 35 萬～40 萬／一次性", page)                       # 整張公版表都在
+        v = p.plans["version"]
+        self.assertIn(f"方案內容是 {v.year}/{v.month}/{v.day} 的公版資訊", page)
+        self.assertIn("不含 AI GO 本身的費用，實際以報價單為準", page)
+        rows = p.commitments()
+        self.assertTrue(any(k == "方案" and x.startswith("建議「地端安裝版＋AI 仍用線上」：") and "約 5 萬～10 萬" in x and "公版方案表" in src
+                            for k, x, src in rows))
+        self.assertTrue(any(k == "方案" and x.startswith("另一個選擇「線上版」") for k, x, _ in rows))
+        self.assertIn("方案：建議「地端安裝版+AI 仍用線上」，另一個選擇「線上版」", log)
+
+    def test_plan_numbers_come_from_table_not_prose(self):
+        p = self.base()
+        p.plan(fit="線上版", why="買機器要 10 萬，先不要")
+        with self.assertRaisesRegex(pk.ProposalError, "方案建議 有金額「10 萬」沒登記來源"):
+            p.write(out=self.tmp / "x.html")
+
+    def test_plan_skip_needs_reason_and_is_recorded(self):
+        p = self.base()
+        p.plan(skip="客戶已經簽線上版")
+        html, log = self.write(p)
+        self.assertNotIn("不只有線上版", html)
+        self.assertIn(("方案", "不放方案頁：客戶已經簽線上版", "使用者確認"), p.commitments())
+        self.assertIn("方案：不放（客戶已經簽線上版）", log)
+        with self.assertRaisesRegex(pk.ProposalError, "擇一"):
+            p.plan(fit="線上版", why="x", skip="y")
+
+    def test_plan_validation(self):
+        p = self.base()
+        with self.assertRaisesRegex(pk.ProposalError, "方案表沒有「雲端版」。有：線上版／"):
+            p.plan(fit="雲端版", why="x")
+        with self.assertRaisesRegex(pk.ProposalError, "要給 fit"):
+            p.plan()
+        with self.assertRaisesRegex(pk.ProposalError, "要寫 why"):
+            p.plan(fit="線上版")
+        with self.assertRaisesRegex(pk.ProposalError, "alt 要是另一個方案"):
+            p.plan(fit="線上版", why="x", alt="線上版", alt_why="y")
+        with self.assertRaisesRegex(pk.ProposalError, "alt 要是另一個方案"):
+            p.plan(fit="線上版", why="x", alt="地端安裝版＋AI 也用地端")
 
     # ── 明確時間 ──
     def test_item_needs_phase_from_roadmap(self):
@@ -236,7 +295,8 @@ class ProposalTests(unittest.TestCase):
         p.who([dict(title="專屬工程師（FDE）", term="FDE", points=["全程由他負責"])])
         html, _ = self.write(p)
         self.assertIn("FDE 是什麼？", html)
-        self.assertNotIn("<td><b>FDE</b></td>", html)
+        terms = html[html.index("<h2>名詞說明</h2>"):html.index("<h2>完整工作清單</h2>")]
+        self.assertNotIn("<td><b>FDE</b></td>", terms)
         with self.assertRaisesRegex(KeyError, "公版名詞表沒有「XYZ」"):
             p.explain("XYZ")
 
@@ -254,7 +314,7 @@ class ProposalTests(unittest.TestCase):
         self.assertIn("示意畫面：" + gl.define("示意畫面")[1], html)
         self.assertIn('alt="示意畫面：預訂單"', html)
         self.assertIn('<div class="kicker">第一個月 · 第 2 週</div><h2>預訂變成訂單</h2>', html)
-        self.assertIn("slides 12", log)
+        self.assertIn("slides 14", log)
         with self.assertRaisesRegex(pk.ProposalError, "找不到畫面檔"):
             p.mock(self.tmp / "none.png", "x")
 
@@ -279,6 +339,17 @@ class GlossaryTests(unittest.TestCase):
         self.assertEqual(gl.used("FDEX 不算"), [])
         self.assertEqual(gl.internal("先做 poc，「SLA」照舊"), [("PoC", "試跑"), ("POC", "試跑")])
         self.assertEqual(gl.define("專屬工程師")[0], "FDE")
+
+    def test_plans_table_loads(self):
+        P = pl.load()
+        self.assertEqual(P["names"][0], "線上版")
+        self.assertEqual(len(P["names"]), 5)
+        self.assertEqual([a for a, _ in P["rows"]][:2], ["前置準備", "額外固定成本（不含 AI GO）"])
+        self.assertEqual(pl.index("私有雲安裝版 + AI 私有雲部署", P), 4)
+        self.assertEqual(dict(pl.facts("線上版", P, fit=True)), {"適合對象": "資料打算直接上雲、不再留地端的；或是未來想買斷、但想先試用的",
+                                                                 "資安政策": "不在意資料上雲的"})
+        self.assertEqual(dict(pl.facts("地端安裝版＋AI 也用地端", P))["AI 運算成本"], "無限")
+        self.assertNotIn("適合對象", dict(pl.facts("線上版", P, fit=False)))
 
     def test_deck_rejects_proposal_purpose(self):
         self.assertIn("業務提案", dk.PURPOSES)
