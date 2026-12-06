@@ -1,0 +1,34 @@
+<!-- 示意畫面範例：複製到工作資料夾的 mocks/，一個畫面一個檔，改成這位客戶的情景；用 mock_shot.mjs 轉成同名 .png。
+     只寫畫面本身（片段），樣式用 scripts/mock.css 的積木。手機畫面：檔名用 .phone.html，最外層用 m-phone。
+     規則：只畫工作清單裡有的功能；人名、電話、地址都用編的；不放客戶的真實資料。右下角「示意畫面」由腳本自動押上。
+
+     這個範例＝看板（三欄）。其他常用排法：
+     ・左右兩半（左邊 LINE 對話、右邊成單結果）：<div class="m-split"><div class="m-chat">…<p class="m-in">…</p></div><div class="m-list">…</div></div>
+     ・清單：<div class="m-list"><div class="m-row"><div><b>…</b><span>…</span></div><i class="m-chip ok">…</i></div></div>
+     ・數字：<div class="m-kpi"><div><span>今天預訂</span><b>18</b></div>…</div> -->
+<div class="m-app">
+  <div class="m-top"><b>今天的生產單</b><span>12/6（日）・本店</span><i class="m-btn pri">加一張臨時單</i></div>
+  <div class="m-body">
+    <div class="m-kpi">
+      <div><span>今天要做</span><b>18</b></div>
+      <div><span>製作中</span><b>5</b></div>
+      <div><span>可取貨</span><b>7</b></div>
+      <div><span>臨時加單</span><b>2</b></div>
+    </div>
+    <div class="m-cols">
+      <div class="m-col"><h4>待做 <em>6</em></h4>
+        <div class="m-card"><b>6 吋草莓鮮奶油 × 2</b><span>14:00 取・林小姐</span><div class="m-foot"><i class="m-chip info">第 2 爐</i></div></div>
+        <div class="m-card"><b>8 吋巧克力 × 1</b><span>16:30 取・陳先生</span><div class="m-foot"><i class="m-chip info">第 2 爐</i><i class="m-chip warn">臨時加單</i></div></div>
+        <div class="m-card"><b>彌月禮盒 × 12</b><span>17:00 取・黃太太</span><div class="m-foot"><i class="m-chip info">第 3 爐</i></div></div>
+      </div>
+      <div class="m-col"><h4>製作中 <em>5</em></h4>
+        <div class="m-card"><b>6 吋檸檬塔 × 3</b><span>12:00 取・吳小姐</span><div class="m-foot"><i class="m-chip info">第 1 爐</i></div></div>
+        <div class="m-card"><b>生日蛋糕 8 吋 × 1</b><span>13:00 取・張先生</span><div class="m-foot"><i class="m-chip info">第 1 爐</i></div></div>
+      </div>
+      <div class="m-col"><h4>可取貨 <em>7</em></h4>
+        <div class="m-card"><b>6 吋芋泥 × 1</b><span>10:30 取・李小姐</span><div class="m-foot"><i class="m-chip ok">尾款已收</i></div></div>
+        <div class="m-card"><b>戚風 6 吋 × 2</b><span>11:00 取・王太太</span><div class="m-foot"><i class="m-chip warn">尾款未收</i></div></div>
+      </div>
+    </div>
+  </div>
+</div>
