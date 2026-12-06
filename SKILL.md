@@ -30,7 +30,7 @@ description: >
 | **整合測試** | 同上（頁數看結果） | 專案負責人、驗收；交付前 | **這次實際跑**：每頁、每個可點 UI、每條端到端流程都點一次並判斷合不合理；通過的逐條文字、未通過與疑慮逐項截圖（references/integration-test.md） |
 | **測試指引** | A4 直式 PDF（可列印填寫） | 客戶端要動手測的人（店長、客服、QA）；交付測試／驗收前 | 不同身分與帳號、一條流程一頁（步驟＋**每步預期畫面**＋勾選）、權限檢查、判定標準、**回報方式**、總檢查清單與問題回報單（references/test-guide.md） |
 | **進度報告** | 文字訊息（可補附圖） | FDE 給客戶；一週一則、週會前 48 小時 | 這週做好了什麼、怎麼驗、要決定的事、何時回覆（references/progress-report.md） |
-| **業務提案** | 16:9 簡報 PDF（另一份） | 還沒簽約的客戶決策者；會議後、報價前 | 您要的結果 → 第一個月 → 怎麼走、誰來幫忙 → 完整工作清單 → 照這樣進行就回覆；**不需要已經有 app**（示範畫面／示意畫面／純文字）；每個時間、數字、保障都要有來源（references/proposal.md） |
+| **業務提案** | 16:9 簡報 PDF（另一份） | 還沒簽約的客戶決策者；會議後、報價前 | 您要的結果 → 第一個月 → 怎麼走 → **適合的方案**（AI GO 不只有線上版，預設要放）→ 誰來幫忙 → 完整工作清單 → 照這樣進行就回覆；**不需要已經有 app**（示範畫面／示意畫面／純文字）；每個時間、數字、保障都要有來源（references/proposal.md） |
 
 16:9 簡報類（操作說明／測試報告／功能展示／整合測試）多選時**合成一份**，順序固定：功能展示 → 測試報告 → 整合測試 → 操作說明。
 測試指引是 A4 直式的**另一份** PDF，不合進簡報。業務提案是**另一份** 16:9 簡報 PDF（同一套母版），不和交付文件的簡報合成。操作影片**一個用途一支** MP4（1920×1080，片頭／章節／片尾字卡、燒入字幕、MP4 章節、同名 SRT）。
@@ -94,7 +94,7 @@ Phase -1 之後、做任何事之前，**一定先讓使用者選這次的用途
 | 整合測試 | IT0～IT7（references/integration-test.md）：範圍與安全 → 盤點 → 測試計畫（GT1）→ `scripts/itest.mjs` 執行 → 判讀（GT2）→ `d.itest()`；和其他 PDF 用途合成一份時共用 P6／P7 |
 | 測試指引 | TG0～TG6（references/test-guide.md）：範圍（讀者、測試站、身分與帳號、回報方式）→ 盤點身分與流程 → 大綱（GH1）→ 截預期畫面 → **照指引親自走一遍（GH2）** → `Guide` 輸出 A4 PDF |
 | 進度報告 | references/progress-report.md：問交付站連結與對方有沒有會用 AI 的人 → `scripts/progress.py` 產文字訊息 |
-| 業務提案 | PP0～PP5（references/proposal.md）：輸入確認（會議紀錄、可承諾的事、畫面來源）→ 整理情境 → 大綱＋承諾清單（GP1）→ 畫面（demo 截圖／`mock_shot.mjs` 示意畫面／不放）→ `Proposal` 出草稿 → `render.mjs`（G4 逐頁目視）→ 承諾清單核准後出正式檔；另一份 PDF，不放進 `Deck(purposes=…)` |
+| 業務提案 | PP0～PP5（references/proposal.md）：輸入確認（會議紀錄、可承諾的事、畫面來源、適合哪個方案）→ 整理情境 → 大綱＋承諾清單（GP1）→ 畫面（demo 截圖／`mock_shot.mjs` 示意畫面／不放）→ `Proposal` 出草稿 → `render.mjs`（G4 逐頁目視）→ 承諾清單核准後出正式檔；另一份 PDF，不放進 `Deck(purposes=…)` |
 
 **選完用途接著做環境檢查**（只選進度報告且不附圖時可略過；只選業務提案時照樣跑，但不需要登入憑證與 app）：
 
@@ -268,7 +268,9 @@ python <skill>/scripts/progress.py progress.json [--ui disc/ui.json] [--out "AI 
     用客戶自己的話先講結果、再講功能；**每件工作掛一個時間**、整體時間寫明什麼時候確定；名詞照公版（references/glossary.md），
     「這不是什麼」一起寫。時間、日期、金額、保障、頻率都登記來源（會議紀錄／公司條款／使用者確認），沒有來源的不寫、不自己編；
     承諾清單沒經使用者核准只出草稿（GP1）。畫面一律標「示範畫面」（demo app 截圖）或「示意畫面」（依情景畫的），
-    示意畫面只畫工作清單裡有的功能、只放編的資料。價格留給報價單。16:9 簡報 PDF、頁序固定；**不自動傳給客戶**
+    示意畫面只畫工作清單裡有的功能、只放編的資料。**預設要放適合的方案**（AI GO 不只有線上版）：`p.plan(fit=…, why=…)`，
+    方案的條件與成本只讀公版方案表（references/plans.md），不確定客戶的資安政策或設備就先問，不自己猜。
+    AI GO 本身的價格留給報價單。16:9 簡報 PDF、頁序固定；**不自動傳給客戶**
     （references/proposal.md）。
 
 ## 檔案
@@ -289,7 +291,8 @@ python <skill>/scripts/progress.py progress.json [--ui disc/ui.json] [--out "AI 
 | `scripts/record.mjs` ＋ `motion.mjs` | 操作影片錄影（網頁）：照 `video.plan.mjs` 操作，假游標（沿貝茲弧線移動）＋點擊圈＋逐字輸入，Chrome screencast 錄 1920×1080（功能展示用 `--dsf 1.8` 錄 2880×1620），記下每一步字幕的時間；租戶名與 App 名自動帶入 |
 | `scripts/record_desktop.py` | 操作影片錄影（桌面，退路）：ffmpeg 錄視窗／螢幕／區域，`say`／`did`／`chapter` 記字幕（Windows） |
 | `scripts/video_post.py` ＋ `video_zoom.py` | 影片後製：快轉靜止與載入、每步前凍結到字幕讀完、片頭／章節／片尾字卡、燒入字幕與點擊圈、MP4 章節、SRT、成片總表；檔名規則。功能展示另外加鏡頭：每一步推近、做完拉回、同一區連續操作就橫移（`--zoom`、`--zoom-scale`） |
-| `scripts/proposal_kit.py` ＋ `proposal.css` | 業務提案（16:9 簡報，另一份）：`Proposal` 沿用 `Deck` 的母版與元件，頁序固定（封面 → 目錄 → 您要的結果 → 第一個月＋每張畫面一頁 → 怎麼走 → 誰來幫您 → 想請您幫忙的 → 名詞說明 → 完整工作清單 → 確認與回覆 → 封底）；缺必填、工作沒掛階段、承諾沒來源、內部講法與推銷語、密鑰會擋；公版名詞自動附解釋；沒核准只出草稿（每頁有草稿標記） |
+| `scripts/proposal_kit.py` ＋ `proposal.css` | 業務提案（16:9 簡報，另一份）：`Proposal` 沿用 `Deck` 的母版與元件，頁序固定（封面 → 目錄 → 您要的結果 → 第一個月＋每張畫面一頁 → 怎麼走 → 適合的方案（建議＋比較）→ 誰來幫您 → 想請您幫忙的 → 名詞說明 → 完整工作清單 → 確認與回覆 → 封底）；缺必填、工作沒掛階段、承諾沒來源、內部講法與推銷語、密鑰會擋；公版名詞自動附解釋；沒核准只出草稿（每頁有草稿標記） |
+| `scripts/plans.py` | AI GO 方案表（`references/plans.md`）的讀取與查詢：`python plans.py`、`python plans.py "線上版"` |
 | `scripts/glossary.py` | 公版名詞表（`references/glossary.md`）的讀取與查詢：`python glossary.py FDE`、`--scan 草稿.txt` |
 | `scripts/mock_shot.mjs` ＋ `mock.css` | 示意畫面：依客戶情景寫的 HTML 片段 → PNG（積木樣式、右下角押「示意畫面」），給還沒有 app 的業務提案用 |
 | `scripts/chrome.mjs` | 不需要登入的腳本共用的 Chrome 啟動（示意畫面轉圖） |
@@ -307,6 +310,7 @@ python <skill>/scripts/progress.py progress.json [--ui disc/ui.json] [--out "AI 
 | `references/test-guide.md` | 測試指引：和整合測試／操作說明的差別、TG0～TG6、頁序與 API、判定與統計 |
 | `references/video.md` | 操作影片：格式選擇、錄法（網頁腳本／桌面）、V1～V4、GV 成片檢查、字幕寫法、桌面錄影與 computer use |
 | `references/proposal.md` | 業務提案：和功能展示的差別、PP0～PP5、GP1 承諾清單核准、G4 逐頁目視、畫面三種來源、頁序與 API、寫法 |
+| `references/plans.md` | AI GO 方案表（公版）：線上版、地端／私有雲安裝版、AI 用線上或自己跑的條件與成本；怎麼依資安政策與現有設備選方案 |
 | `references/glossary.md` | 公版名詞表（所有對客戶的文件共用）：要解釋的詞與「不是什麼」、統一說法、時間的寫法 |
 | `references/progress-report.md` | 進度報告：要問的兩件事、訊息格式、附圖、上下兩段、用語規則、安全規則 |
 | `references/pitfalls.md` | 實戰踩雷 |

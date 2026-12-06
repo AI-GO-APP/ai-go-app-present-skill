@@ -103,3 +103,35 @@ table.t.p-items .chip { font-size: 15px; padding: 3px 12px; }
 table.t.p-items td:first-child b { display: inline-block; min-width: 44px; padding: 1px 8px; border-radius: 4px; background: var(--tint); color: var(--blue-deep);
   text-align: center; font-feature-settings: "tnum"; }
 table.t.p-items td:nth-child(2) { color: var(--ink); }
+
+/* 適合的方案：建議方案（左）＋這個方案適合誰、另一個選擇（右）；下一頁是全部方案比較，建議的那一欄標出來 */
+.p-plan { padding: 22px 26px; border: 1px solid var(--card-line); border-radius: 8px; background: #fff; }
+.p-plan .k { font-size: 13px; font-weight: 700; letter-spacing: .14em; color: var(--blue); }
+.p-plan h3 { font-size: 26px; line-height: 1.35; margin: 6px 0 4px; }
+.p-plan p { margin: 6px 0 0; font-size: 17px; line-height: 1.6; color: var(--ink-2); }
+.p-plan dl { margin: 10px 0 0; }
+.p-plan dl div { display: flex; gap: 18px; padding: 9px 0; border-top: 1px solid var(--line-light); font-size: 17px; line-height: 1.55; }
+.p-plan dl div:first-child { border-top: 0; }
+.p-plan dt { flex: none; width: 150px; color: var(--ink-3); font-size: 15px; padding-top: 2px; }
+.p-plan dd { margin: 0; flex: 1; min-width: 0; color: var(--ink); }
+.p-plan.fit { flex: none; width: 720px; background: var(--bg-dark); border-color: var(--bg-dark); color: #fff; }
+.p-plan.fit .k { color: var(--cyan); }
+.p-plan.fit h3 { font-size: 30px; }
+.p-plan.fit dl div { border-top-color: var(--line-dark); }
+.p-plan.fit dt { color: var(--on-dark-2); }
+.p-plan.fit dd { color: #fff; }
+.p-plan.alt { background: var(--bg-soft-2); border-color: var(--bg-soft-2); }
+.p-plan.alt h3 { font-size: 21px; }
+.p-plan.alt dt { width: 130px; }
+.p-plan-side { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 16px; }
+.p-plan-note { flex: none; margin-top: 2px; font-size: 14px; color: var(--ink-3); }
+table.t.p-plans { flex: none; }
+table.t.p-plans th { font-size: 15px; letter-spacing: 0; color: var(--ink); padding: 10px 12px; vertical-align: bottom; line-height: 1.4; }
+table.t.p-plans th:first-child, table.t.p-plans td:first-child { padding-left: 0; }
+table.t.p-plans td { padding: 9px 12px; font-size: 15.5px; line-height: 1.5; }
+table.t.p-plans td:first-child { font-size: 15.5px; }
+table.t.p-plans .fit { background: var(--tint); color: var(--ink); }
+table.t.p-plans th.fit { border-top: 3px solid var(--blue); color: var(--blue-deep); }
+table.t.p-plans .alt { background: var(--bg-soft-2); }
+table.t.p-plans .chip { font-size: 12px; padding: 1px 8px; margin-left: 2px; }
+

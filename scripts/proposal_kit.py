@@ -15,6 +15,7 @@
                                  limit="…不是…")], weeks=[("第 1 週", "…"), …])      # 第一個月（必填）
     p.roadmap(title=…, total="約 4–6 個月", basis="現場評估後確認各階段細節", source="12/5 會議",
               phases=[("第一步", "現場評估", "…"), ("首月", "…", "…"), …])           # 怎麼走（必填）
+    p.plan(fit="地端安裝版＋AI 仍用線上", why="您提到資料要留在店裡的主機…")        # 適合的方案（預設要放；不放寫 skip=原因）
     p.who(cards=[dict(title="專屬工程師", term="FDE", points=[…]), …])   # 誰來幫您（選配）
     p.asks([("指定一位窗口", "平常由他和我們對接"), …])                  # 想請您幫忙的（必填）
     p.items([("A1", 標題, 說明, "首月"), …])                            # 完整工作清單（必填；每項掛一個階段）
@@ -23,7 +24,8 @@
     p.commit("30 分鐘內有人回覆", source="公版：技術支援條款")           # 承諾清單：文字裡的每個時間／數字／保障
     p.write()                         # 草稿；承諾清單經使用者核准後 p.write(approved_by="王小明 2026-12-06")
 
-頁序固定（寫的順序不影響）：封面 → 目錄 → 您要的結果 → 第一個月（總覽＋每張畫面一頁）→ 怎麼走 → 誰來幫您 → 想請您幫忙的
+頁序固定（寫的順序不影響）：封面 → 目錄 → 您要的結果 → 第一個月（總覽＋每張畫面一頁）→ 怎麼走 → 適合的方案（建議＋方案比較）
+→ 誰來幫您 → 想請您幫忙的
 → 名詞說明 → 完整工作清單 → 確認與回覆 → 封底。
 
 write() 會擋：缺必填章節、工作項目沒掛階段、文字裡有沒登記來源的承諾、登記了卻沒寫進文件的承諾、內部講法與推銷語、
@@ -42,6 +44,7 @@ HERE = Path(__file__).resolve().parent
 if str(HERE) not in sys.path:
     sys.path.insert(0, str(HERE))
 import glossary as _gl  # noqa: E402
+import plans as _pl  # noqa: E402
 from deck_kit import LOGO, PROPOSAL, Deck  # noqa: E402
 from progress import BANNED, BANNED_OK  # noqa: E402
 
@@ -85,7 +88,7 @@ class Proposal(Deck):
     """業務提案。16:9（1600×900），樣式沿用 deck.css＋proposal.css；內容區約 1392×650。"""
 
     def __init__(self, client, by, meeting, by_title="AI GO 系統顧問", company="適才科技 URFiT", reply_via="LINE",
-                 app="", made=None, doc="需求確認表", allow=(), glossary=None):
+                 app="", made=None, doc="需求確認表", allow=(), glossary=None, plans=None):
         """client＝客戶名（照客戶自己的叫法）；by＝署名的顧問（收回覆的人）；meeting＝這份提案依據的那次會議日期（ISO）。
         reply_via＝客戶用什麼回覆（LINE、Email…）；app＝已有 demo app 時的 App 名（沒有就不填）；
         doc＝這份文件對客戶的名稱；allow＝這次放行的詞（客戶自己會講的內部講法）。"""
@@ -99,6 +102,8 @@ class Proposal(Deck):
         if self.meeting > self.made:
             raise ProposalError(f"會議日 {self.meeting} 在製作日 {self.made} 之後：提案是會議後整理的")
         self.glossary = glossary or _gl.load()
+        self.plans = plans or _pl.load()
+        self._plan = None
         self._hero = self._goal = self._first = self._road = self._who = self._asks = self._confirm = None
         self._items, self._questions, self._commits = [], [], []
         self._prose, self._explained, self._screens, self._draft = [], set(), [], True
@@ -259,6 +264,32 @@ class Proposal(Deck):
         self._road = dict(title=title, total=total, basis=basis, phases=phases, source=source, lead=lead,
                           unchanged=unchanged)
 
+    def plan(self, fit=None, why="", alt=None, alt_why="", skip=""):
+        """適合的方案（**預設要放**）：AI GO 不只有線上版，簡報裡要告訴客戶哪一種方案適合他、其他還有哪些。
+        fit＝建議的方案名（references/plans.md 方案表的欄名）；why＝為什麼適合（從會議裡他講的資安政策、現有設備來，必填）。
+        alt／alt_why＝另一個可以考慮的方案與什麼情況下改用它（選配）。
+        方案的條件與成本一律讀公版方案表，不在這裡寫數字。產生兩頁：建議方案、全部方案比較（建議的那一欄標出來）。
+        真的不放（例：客戶已經簽了某個方案）→ p.plan(skip="原因")，原因會印在承諾清單裡。"""
+        if self._plain(skip):
+            if fit or alt:
+                raise ProposalError("plan() 的 skip 和 fit 只能擇一")
+            self._plan = dict(skip=self._plain(skip))
+            return
+        names = "／".join(self.plans["names"])
+        if not self._plain(fit):
+            raise ProposalError(f"plan() 要給 fit：建議這位客戶用哪個方案（{names}）。資安政策或現有設備不清楚就先問使用者")
+        try:
+            _pl.index(fit, self.plans)
+            if alt:
+                _pl.index(alt, self.plans)
+        except KeyError as e:
+            raise ProposalError(e.args[0]) from None
+        if not self._plain(why):
+            raise ProposalError("plan() 要寫 why：為什麼這個方案適合他（會議裡他講的資安政策、現有設備）")
+        if alt and (_pl.norm(alt) == _pl.norm(fit) or not self._plain(alt_why)):
+            raise ProposalError("plan() 的 alt 要是另一個方案，並寫 alt_why：什麼情況下改用它")
+        self._plan = dict(fit=fit, why=why, alt=alt, alt_why=alt_why)
+
     def who(self, cards, title="誰來幫您", note=""):
         """誰來幫您（選配）：cards＝[dict(title, points=[…], term=None, kicker=None)] 1～4 張。
         points 每個是一句話，或 (一句話, 補一句「這不是什麼」)；term＝公版名詞（例："FDE"），卡片裡自動放解釋。
@@ -392,6 +423,16 @@ class Proposal(Deck):
         """→ [(類型, 內容, 來源)]：承諾清單（時程＋文字裡登記的）。GP1 拿這份給使用者核准。"""
         src = self._plain(self._road["source"])
         rows = [("時程", x, src) for x in self._schedule()]
+        pl, P = self._plan, self.plans
+        if pl and not pl.get("skip"):
+            psrc = f"公版方案表 {P['version']}（references/plans.md）"
+            for label, name in (("建議", pl["fit"]), ("另一個選擇", pl["alt"])):
+                if name:
+                    name = P["names"][_pl.index(name, P)]
+                    rows.append(("方案", f"{label}「{name}」：" + "；".join(f"{a} {b}" for a, b in _pl.facts(name, P, fit=False)), psrc))
+            rows.append(("方案", f"方案比較表：{len(P['names'])} 種方案的條件與成本整張放進簡報", psrc))
+        elif pl:
+            rows.append(("方案", f"不放方案頁：{pl['skip']}", "使用者確認"))
         for ph, source in self._commits:
             kind = next((k for k, rx in PROMISES if rx.search(ph)), "承諾")
             rows.append((kind, ph, source))
@@ -419,10 +460,11 @@ class Proposal(Deck):
 
     def _build(self):
         missing = [n for n, v in (("hero()", self._hero), ("goal()", self._goal), ("first()", self._first),
-                                  ("roadmap()", self._road), ("asks()", self._asks), ("items()", self._items),
-                                  ("confirm()", self._confirm)) if not v]
+                                  ("roadmap()", self._road), ("plan()", self._plan), ("asks()", self._asks),
+                                  ("items()", self._items), ("confirm()", self._confirm)) if not v]
         if missing:
-            raise ProposalError("缺必填的部分：" + "、".join(missing))
+            raise ProposalError("缺必填的部分：" + "、".join(missing) + (
+                "（方案介紹預設要放：p.plan(fit=…, why=…)；真的不放寫 p.plan(skip=\"原因\")）" if "plan()" in missing else ""))
         phases = [self._plain(ph[0]) for ph in self._road["phases"]]
         stray = [f"{i}「{self._plain(w)}」" for i, _, _, w in self._items if self._plain(w) not in phases]
         if stray:
@@ -438,7 +480,7 @@ class Proposal(Deck):
         m = "".join(f"<div><span>{k}</span>{v}</div>" for k, v in meta)
         how = "".join(f'<li><span>{i}</span><div><b>{a}</b>{b}</div></li>' for i, (a, b) in enumerate((
             (P_GOAL, "我們聽到的目標"), (P_FIRST, "最先看到的幾件事，和每一週做什麼"),
-            (P_ROAD, "整體多久、誰來幫忙、想請您幫忙的"), (P_CONFIRM, "完整工作清單，照這樣進行就回覆")), 1))
+            (P_ROAD, "整體多久、適合的方案、誰來幫忙"), (P_CONFIRM, "完整工作清單，照這樣進行就回覆")), 1))
         stamp = '<span class="p-draft">草稿</span>' if self._draft else ""
         Deck.raw(self, f"""<div class="cover p-cover"><div class="cv-l">{LOGO}<div class="cv-k">AI GO · {escape(self.client)} · {escape(self.doc)}</div>
 <h1><span class="app">{escape(self.client)}</span>{t(self._hero["title"], "封面標題", hl=True)}</h1>
@@ -487,6 +529,45 @@ class Proposal(Deck):
                 f'<ol class="p-line" style="grid-template-columns:repeat({len(r["phases"])},1fr)">{steps}</ol>'
                 + (self.note(t(r["unchanged"], "照常使用")) if self._plain(r["unchanged"]) else ""))
         self._page(P_ROAD, t(r["title"], "怎麼走"), t(r["lead"], "怎麼走導言"), body)
+
+        # 適合的方案（預設要放）：建議方案一頁＋全部方案比較一頁；條件與成本讀公版方案表
+        pl, P = self._plan, self.plans
+        if not pl.get("skip"):
+            names = P["names"]
+            fi = _pl.index(pl["fit"], P)
+            ai = _pl.index(pl["alt"], P) if pl["alt"] else -1
+            ver = f'{P["version"].year}/{P["version"].month}/{P["version"].day}'
+
+            def dl(name, fit=False, only=None):
+                return "".join(f"<div><dt>{escape(a)}</dt><dd>{escape(b)}</dd></div>"
+                               for a, b in _pl.facts(name, P, fit=fit) if only is None or only in a)
+            try:
+                llm = "LLM：" + escape(_gl.define("LLM", self.glossary)[1])
+                self._explained.add("LLM")
+            except KeyError:
+                llm = ""
+            fine = (f'<div class="small p-plan-note">方案內容是 {ver} 的公版資訊；金額為概估、不含 AI GO 本身的費用，'
+                    f'實際以報價單為準。{llm}</div>')
+            left = (f'<div class="p-plan fit"><div class="k">建議方案</div><h3>{escape(names[fi])}</h3>'
+                    f'<dl>{dl(names[fi])}</dl></div>')
+            right = f'<div class="p-plan"><div class="k">這個方案適合</div><dl>{dl(names[fi], fit=True)}</dl></div>'
+            if ai >= 0:
+                right += (f'<div class="p-plan alt"><div class="k">另一個選擇</div><h3>{escape(names[ai])}</h3>'
+                          f'<p>{t(pl["alt_why"], "另一個方案")}</p><dl>{dl(names[ai], only="成本")}</dl></div>')
+            self._page(P_ROAD, f"建議用「{escape(names[fi])}」", t(pl["why"], "方案建議"),
+                       self.row(left, f'<div class="p-plan-side">{right}</div>', gap=24) + fine, kicker=f"{P_ROAD} · 方案")
+
+            def cls(i):
+                return ' class="fit"' if i == fi else ' class="alt"' if i == ai else ""
+            th = "<th>項目</th>" + "".join(
+                f'<th{cls(i)}>{escape(n)}' + (" " + self.chip("建議", "info") if i == fi else "") + "</th>" for i, n in enumerate(names))
+            trs = "".join(f"<tr><td><b>{escape(label)}</b></td>" + "".join(f"<td{cls(i)}>{escape(c)}</td>" for i, c in enumerate(cells))
+                          + "</tr>" for label, cells in P["rows"])
+            col = '<col style="width:150px">' + f'<col style="width:{(100 - 11) / len(names):.2f}%">' * len(names)
+            self._page(P_ROAD, f"AI GO 不只有線上版：{len(names)} 種方案",
+                       "資料放哪裡、AI 在哪裡跑，決定用哪一種。標出來的是建議您用的方案。",
+                       f'<table class="t p-plans"><colgroup>{col}</colgroup><thead><tr>{th}</tr></thead><tbody>{trs}</tbody></table>' + fine,
+                       kicker=f"{P_ROAD} · 方案")
 
         # 誰來幫您
         if self._who:
@@ -580,6 +661,9 @@ class Proposal(Deck):
             print(f"  {i:>2}. [{k}] {x}　← {s}")
         used = sorted(self._explained)
         print("公版名詞：" + ("、".join(used) if used else "（沒用到）"))
+        pl = self._plan
+        print("方案：" + (f"不放（{pl['skip']}）" if pl.get("skip") else f"建議「{pl['fit']}」"
+                        + (f"，另一個選擇「{pl['alt']}」" if pl["alt"] else "") + f"；公版 {self.plans['version']}"))
         shots = [f"{s['kind']} {s['path'].name}" for s in self._screens]
         print("畫面：" + ("、".join(shots) if shots else "沒有（純文字）"))
         if self._draft:
