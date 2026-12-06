@@ -1,0 +1,46 @@
+/* ai-go-app-present：示意畫面（業務提案用）的積木。客戶還沒有 app 時，依他的情景用這些積木拼出「大概會長這樣」，
+ * 再用 mock_shot.mjs 轉成圖。刻意做得中性、簡單：示意畫面是幫客戶想像，不是設計稿；右下角固定押「示意畫面」。
+ * 積木：m-app（外框）、m-top（標題列）、m-cols／m-col（看板欄）、m-card、m-list／m-row、m-kpi、
+ *       m-chat（m-in／m-out 對話）、m-split（左右兩半）、m-chip（.ok .warn .info）、m-btn（.pri）、m-phone（手機）。 */
+:root { --blue: #1F80FF; --blue-deep: #003685; --ink: #050E1F; --ink-2: #5C626D; --ink-3: #8E9CB1; --line: #DFE3EA;
+  --soft: #F3F5F8; --tint: #E6F4FF; --ok: #15803D; --ok-soft: #E7F6EC; --warn: #B45309; --warn-soft: #FEF3E2; }
+* { box-sizing: border-box; }
+html, body { margin: 0; background: #fff; }
+body.mock { position: relative; display: inline-block; padding: 0; font: 15px/1.55 "Inter", "Noto Sans TC", "PingFang TC", "Microsoft JhengHei", sans-serif;
+  color: var(--ink); -webkit-font-smoothing: antialiased; }
+body.mock::after { content: "示意畫面"; position: absolute; right: 8px; bottom: 8px; padding: 1px 8px; border-radius: 4px; background: rgba(5, 14, 31, .78);
+  color: #fff; font-size: 11px; font-weight: 700; letter-spacing: .04em; }
+b { font-weight: 700; } h4, p { margin: 0; }
+.m-app { width: 720px; background: #fff; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
+.m-top { display: flex; align-items: center; gap: 12px; padding: 12px 16px; border-bottom: 1px solid var(--line); }
+.m-top b { font-size: 16px; } .m-top span { color: var(--ink-2); font-size: 13px; } .m-top .m-btn { margin-left: auto; }
+.m-body { padding: 14px 16px 30px; background: var(--soft); }
+.m-cols { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 12px; }
+.m-col { background: #fff; border: 1px solid var(--line); border-radius: 8px; padding: 10px; display: grid; gap: 8px; align-content: start; }
+.m-col h4 { font-size: 14px; display: flex; align-items: center; gap: 6px; }
+.m-col h4 em { font-style: normal; font-size: 12px; color: var(--ink-2); background: var(--soft); border-radius: 999px; padding: 0 8px; }
+.m-card { border: 1px solid var(--line); border-left: 3px solid var(--blue); border-radius: 6px; padding: 8px 10px; background: #fff; display: grid; gap: 2px; }
+.m-card span, .m-row span { color: var(--ink-2); font-size: 12.5px; }
+.m-card .m-foot { display: flex; align-items: center; gap: 6px; margin-top: 4px; }
+.m-list { background: #fff; border: 1px solid var(--line); border-radius: 8px; }
+.m-row { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-bottom: 1px solid var(--line); }
+.m-row:last-child { border-bottom: 0; } .m-row > div { flex: 1; min-width: 0; display: grid; }
+.m-kpi { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 10px; margin-bottom: 12px; }
+.m-kpi div { background: #fff; border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; }
+.m-kpi span { display: block; font-size: 12px; color: var(--ink-2); } .m-kpi b { font-size: 24px; line-height: 1.2; font-feature-settings: "tnum"; }
+.m-split { display: grid; grid-template-columns: 5fr 6fr; gap: 12px; align-items: start; }
+.m-chat { background: #DCE6F2; border-radius: 8px; padding: 12px; display: grid; gap: 8px; }
+.m-in, .m-out { max-width: 82%; padding: 7px 11px; border-radius: 14px; font-size: 13.5px; }
+.m-in { background: #fff; justify-self: start; border-top-left-radius: 4px; }
+.m-out { background: #9EE493; justify-self: end; border-top-right-radius: 4px; }
+.m-chip { display: inline-block; padding: 0 8px; border-radius: 999px; font-size: 12px; font-weight: 700; font-style: normal; background: var(--soft); color: var(--ink-2); white-space: nowrap; }
+.m-chip.ok { background: var(--ok-soft); color: var(--ok); } .m-chip.warn { background: var(--warn-soft); color: var(--warn); }
+.m-chip.info { background: var(--tint); color: var(--blue-deep); }
+.m-btn { display: inline-block; padding: 4px 12px; border-radius: 6px; border: 1px solid #C9D2DE; background: #fff; font-size: 13px; font-style: normal; white-space: nowrap; }
+.m-btn.pri { background: var(--blue); border-color: var(--blue); color: #fff; font-weight: 700; }
+.m-note { font-size: 12.5px; color: var(--ink-2); }
+/* 手機：檔名用 .phone.html，或最外層用 m-phone */
+.m-phone { width: 390px; background: #fff; border: 1px solid var(--line); border-radius: 22px; overflow: hidden; }
+.m-phone .m-top { padding: 14px 16px; } .m-phone .m-body { padding: 12px 12px 34px; }
+.m-phone .m-kpi { grid-auto-flow: row; grid-template-columns: 1fr 1fr; }
+.m-phone .m-cols { grid-auto-flow: row; }

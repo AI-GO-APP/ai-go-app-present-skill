@@ -36,7 +36,8 @@ _TOC_ROWS_DENSE = 18    # dense 字級
 _TOC_HOWTO_ROWS = 3     # 目錄底部「讀法」列佔掉的列數
 _TOC_HEAD_ROWS = 3      # 同一欄疊第二組時，組標題（含上方間距）佔掉的列數（實測約 2.6 列）
 MANUAL, TEST, SHOWCASE, PROGRESS, ITEST, GUIDE = "操作說明", "測試報告", "功能展示", "進度報告", "整合測試", "測試指引"
-PURPOSES = (MANUAL, PROGRESS, TEST, SHOWCASE, ITEST, GUIDE)   # Phase 0 的選項（可多選、至少一種）
+PROPOSAL = "業務提案"                                    # 簽約前給客戶決策者的手機單頁網頁（scripts/proposal_kit.py）
+PURPOSES = (MANUAL, PROGRESS, TEST, SHOWCASE, ITEST, GUIDE, PROPOSAL)   # Phase 0 的選項（可多選、至少一種）
 DECK_ORDER = (SHOWCASE, TEST, ITEST, MANUAL)           # 16:9 簡報的用途；多選合成一份時的順序
 _FILE_ORDER = DECK_ORDER + (GUIDE, PROGRESS)           # 檔名裡的用途順序（測試指引 A4、進度報告文字各自一份）
 _TITLE = {SHOWCASE: "功能展示", TEST: "測試報告", ITEST: "整合測試報告", MANUAL: "操作手冊", GUIDE: "測試指引"}
@@ -91,6 +92,9 @@ class Deck:
         if GUIDE in chosen:
             raise ValueError("測試指引是 A4 直式的獨立文件、不和簡報合成：用 scripts/guide_kit.py 的 Guide"
                              "（references/test-guide.md）。purposes 只放 16:9 簡報：" + "／".join(DECK_ORDER))
+        if PROPOSAL in chosen:
+            raise ValueError("業務提案是手機單頁網頁、不和簡報合成：用 scripts/proposal_kit.py 的 Proposal"
+                             "（references/proposal.md）。purposes 只放 16:9 簡報：" + "／".join(DECK_ORDER))
         bad = [p for p in chosen if p not in DECK_ORDER]
         if bad:
             raise ValueError(f"不認得的用途 {bad}：PDF 類只有 " + "／".join(DECK_ORDER))

@@ -1,5 +1,5 @@
 """
-guide_kit 測試指引（第六種用途）的單元測試（標準函式庫 unittest）。
+guide_kit 測試指引的單元測試（標準函式庫 unittest）。
 
 執行：python -m unittest discover -s tests -v
 """
