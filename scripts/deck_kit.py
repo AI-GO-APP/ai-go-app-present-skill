@@ -36,7 +36,7 @@ _TOC_ROWS_DENSE = 18    # dense 字級
 _TOC_HOWTO_ROWS = 3     # 目錄底部「讀法」列佔掉的列數
 _TOC_HEAD_ROWS = 3      # 同一欄疊第二組時，組標題（含上方間距）佔掉的列數（實測約 2.6 列）
 MANUAL, TEST, SHOWCASE, PROGRESS, ITEST, GUIDE = "操作說明", "測試報告", "功能展示", "進度報告", "整合測試", "測試指引"
-PROPOSAL = "業務提案"                                    # 簽約前給客戶決策者的手機單頁網頁（scripts/proposal_kit.py）
+PROPOSAL = "業務提案"                                    # 簽約前給客戶決策者的另一份 16:9 簡報（scripts/proposal_kit.py）
 PURPOSES = (MANUAL, PROGRESS, TEST, SHOWCASE, ITEST, GUIDE, PROPOSAL)   # Phase 0 的選項（可多選、至少一種）
 DECK_ORDER = (SHOWCASE, TEST, ITEST, MANUAL)           # 16:9 簡報的用途；多選合成一份時的順序
 _FILE_ORDER = DECK_ORDER + (GUIDE, PROGRESS)           # 檔名裡的用途順序（測試指引 A4、進度報告文字各自一份）
@@ -93,7 +93,7 @@ class Deck:
             raise ValueError("測試指引是 A4 直式的獨立文件、不和簡報合成：用 scripts/guide_kit.py 的 Guide"
                              "（references/test-guide.md）。purposes 只放 16:9 簡報：" + "／".join(DECK_ORDER))
         if PROPOSAL in chosen:
-            raise ValueError("業務提案是手機單頁網頁、不和簡報合成：用 scripts/proposal_kit.py 的 Proposal"
+            raise ValueError("業務提案是另一份 16:9 簡報、不和交付文件合成：用 scripts/proposal_kit.py 的 Proposal"
                              "（references/proposal.md）。purposes 只放 16:9 簡報：" + "／".join(DECK_ORDER))
         bad = [p for p in chosen if p not in DECK_ORDER]
         if bad:
@@ -627,7 +627,8 @@ class Deck:
         missing = [p for p in self.purposes if not any(slides[i]["purpose"] == p for i in slots)]
         if missing:
             raise ValueError(f"選了「{'／'.join(missing)}」但沒有內容頁：補上，或回 Phase 0 跟使用者確認拿掉")
-        ordered = sorted((slides[i] for i in slots), key=lambda s: DECK_ORDER.index(s["purpose"]))
+        ordered = sorted((slides[i] for i in slots),
+                         key=lambda s: DECK_ORDER.index(s["purpose"]) if s["purpose"] in DECK_ORDER else 0)
         for i, s in zip(slots, ordered):
             slides[i] = s
         at = next((i for i, s in enumerate(slides) if s.get("kind") == "toc"), None)

@@ -1,55 +1,56 @@
 # -*- coding: utf-8 -*-
-"""ai-go-app-present：業務提案——會議後給客戶決策者的手機單頁網頁。
+"""ai-go-app-present：業務提案——會議後給客戶決策者的 16:9 簡報 PDF（AI GO 品牌母版，另一份、不和交付文件合成）。
 
-讀者是還沒簽約的客戶決策者（老闆、店長）：在手機上打開，三分鐘看完「您要的結果 → 第一個月會看到什麼 →
-接下來怎麼走、誰來幫忙 → 照這樣進行就傳回來」。和功能展示不同：這份寫的是**還沒做的事**，所以每個時間、數字、
-保障都要有來源（承諾清單），沒核准只會出草稿。**不需要已經有 app**：畫面可以用 demo app 的截圖（示範畫面）、
-依客戶情景畫的示意畫面，或完全不放。
+讀者是還沒簽約的客戶決策者（老闆、店長）：看完知道「我們聽到的目標 → 第一個月會看到什麼 → 接下來怎麼走、誰來幫忙
+→ 照這樣進行就回覆」。和功能展示不同：這份寫的是**還沒做的事**，所以每個時間、數字、保障都要有來源（承諾清單），
+沒核准只會出草稿。**不需要已經有 app**：畫面可以用 demo app 的截圖（示範畫面）、依客戶情景畫的示意畫面，或完全不放。
 
 內容檔（見 templates/proposal_content.example.py）這樣用：
 
     from proposal_kit import Proposal
     p = Proposal(client="晴天烘焙坊", by="王小明", meeting="2026-12-05", reply_via="LINE")
     p.hero("訂單都在同一個地方，**不靠誰的記憶**", lead="…")
-    p.goal(title=…, outcomes=[(標題, 說明), …])                       # 1 您要的結果（必填）
+    p.goal(title=…, outcomes=[(標題, 說明), …])                       # 您要的結果（必填）
     p.first(title=…, feels=[dict(when="第 2–3 週", title=…, text=…, screen=p.mock("mocks/a.png", "…"),
-                                 limit="…不是…")], weeks=[("第 1 週", "…"), …])      # 2 第一個月（必填）
+                                 limit="…不是…")], weeks=[("第 1 週", "…"), …])      # 第一個月（必填）
     p.roadmap(title=…, total="約 4–6 個月", basis="現場評估後確認各階段細節", source="12/5 會議",
-              phases=[("第一步", "現場評估", "…"), ("首月", "…", "…"), …])           # 3 怎麼走（必填）
+              phases=[("第一步", "現場評估", "…"), ("首月", "…", "…"), …])           # 怎麼走（必填）
     p.who(cards=[dict(title="專屬工程師", term="FDE", points=[…]), …])   # 誰來幫您（選配）
     p.asks([("指定一位窗口", "平常由他和我們對接"), …])                  # 想請您幫忙的（必填）
     p.items([("A1", 標題, 說明, "首月"), …])                            # 完整工作清單（必填；每項掛一個階段）
     p.questions([("現場評估哪個時段方便？", ["平日白天", "平日晚上", "週末"])])   # 選配
-    p.confirm(next_step="收到後，我會跟您約現場評估的時間，接著送上報價單。")       # 4 確認與回覆（必填）
+    p.confirm(next_step="收到後，我會跟您約現場評估的時間，接著送上報價單。")       # 確認與回覆（必填）
     p.commit("30 分鐘內有人回覆", source="公版：技術支援條款")           # 承諾清單：文字裡的每個時間／數字／保障
     p.write()                         # 草稿；承諾清單經使用者核准後 p.write(approved_by="王小明 2026-12-06")
 
+頁序固定（寫的順序不影響）：封面 → 目錄 → 您要的結果 → 第一個月（總覽＋每張畫面一頁）→ 怎麼走 → 誰來幫您 → 想請您幫忙的
+→ 名詞說明 → 完整工作清單 → 確認與回覆 → 封底。
+
 write() 會擋：缺必填章節、工作項目沒掛階段、文字裡有沒登記來源的承諾、登記了卻沒寫進文件的承諾、內部講法與推銷語、
-密碼金鑰。公版名詞（references/glossary.md）出現就自動附解釋。輸出單一 HTML（圖片內嵌、沒有任何外部資源、
-不送出任何資料）；檢查與預覽用 scripts/proposal_check.mjs。
+密碼金鑰。公版名詞（references/glossary.md）出現就自動附解釋。輸出 HTML，PDF 用 render.mjs 產同名 .pdf
+（版面、目錄、獨立性檢查與 20 MB 壓縮都和其他簡報一樣）。
 """
-import base64
 import datetime as _dt
-import io
-import json
+import os
 import re
 import sys
 from html import escape
 from pathlib import Path
+from urllib.parse import quote
 
 HERE = Path(__file__).resolve().parent
 if str(HERE) not in sys.path:
     sys.path.insert(0, str(HERE))
 import glossary as _gl  # noqa: E402
-from deck_kit import LOGO, PROPOSAL, TW  # noqa: E402
+from deck_kit import LOGO, PROPOSAL, Deck  # noqa: E402
 from progress import BANNED, BANNED_OK  # noqa: E402
 
 DEMO, MOCK = "示範畫面", "示意畫面"
+P_GOAL, P_FIRST, P_ROAD, P_CONFIRM = "您要的結果", "第一個月", "怎麼走", "確認與回覆"
 HYPE = ("強大", "無縫", "大幅提升", "顛覆", "賦能", "業界領先", "領先業界", "完美", "革命性", "一站式", "最先進")
-OUTCOMES, FEELS, WEEKS, PHASES = (2, 5), (1, 4), (2, 5), (2, 5)
-ITEMS_MAX, ASKS_MAX, QUESTIONS_MAX, OPTIONS = 20, 4, 3, (2, 4)
-HERO_MAX, ITEM_TITLE_MAX, NAV_MAX = 30, 26, 6
-IMG_MAXW, SIZE_WARN_MB, SIZE_MAX_MB = 1280, 3, 8
+OUTCOMES, FEELS, WEEKS, PHASES, WHO = (2, 5), (1, 4), (2, 5), (2, 5), (1, 4)
+ITEMS_MAX, ITEMS_PER_PAGE, ASKS_MAX, QUESTIONS_MAX, OPTIONS, TERMS_PER_PAGE = 20, 8, 4, 3, (2, 4), 6
+HERO_MAX, TITLE_MAX, ITEM_TITLE_MAX = 30, 30, 26
 _BAD = set('<>:"/\\|?*')
 _BOLD = re.compile(r"\*\*(.+?)\*\*")
 _ID = re.compile(r"[A-Z][0-9]{1,2}")
@@ -67,23 +68,9 @@ PROMISES = (
     # 頻率只抓「我們多久做一次」的服務（每週回報、每天備份）；「每天的生產單」這種功能描述不算
     ("頻率", re.compile(r"每(?:天|日|週|月|季)(?:都)?(?:會)?(?:備份|回報|更新|檢查|巡檢|開會|報告|對帳|維護|拜訪)|隨時|全天候|全年無休|24\s*小時")),
 )
-ICON = {
-    "down": '<path d="M12 5v14M5 12l7 7 7-7"/>',
-    "send": '<path d="M22 2 11 13M22 2l-7 20-4-9-9-4z"/>',
-    "clock": '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
-    "check": '<path d="M5 12l5 5 9-10"/>',
-    "list": '<path d="M9 6h11M9 12h11M9 18h11M4 6l1 1 2-2M4 12l1 1 2-2M4 18l1 1 2-2"/>',
-    "flag": '<path d="M5 21V4h12l-2 4 2 4H5"/>',
-    "people": '<circle cx="9" cy="8" r="3.2"/><path d="M3 20c0-3.3 2.7-6 6-6s6 2.7 6 6M16 5.2a3.2 3.2 0 0 1 0 5.6M18 14.5c1.8.9 3 2.9 3 5.5"/>',
-}
 
 
-def _icon(name, cls=""):
-    return (f'<svg class="ic {cls}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" '
-            f'stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">{ICON[name]}</svg>')
-
-
-def proposal_filename(client, made, ext=".html", app="", draft=False):
+def proposal_filename(client, made, ext=".pdf", app="", draft=False):
     """檔名規則：「AI GO 客戶名 [App名] 業務提案 YYYYMMDD」；承諾清單還沒核准時後面接「草稿」。"""
     clean = lambda t: "".join("_" if ch in _BAD else ch for ch in str(t)).strip()
     mid = f"{clean(app)} " if app else ""
@@ -94,27 +81,44 @@ class ProposalError(ValueError):
     pass
 
 
-class Proposal:
+class Proposal(Deck):
+    """業務提案。16:9（1600×900），樣式沿用 deck.css＋proposal.css；內容區約 1392×650。"""
+
     def __init__(self, client, by, meeting, by_title="AI GO 系統顧問", company="適才科技 URFiT", reply_via="LINE",
                  app="", made=None, doc="需求確認表", allow=(), glossary=None):
         """client＝客戶名（照客戶自己的叫法）；by＝署名的顧問（收回覆的人）；meeting＝這份提案依據的那次會議日期（ISO）。
-        reply_via＝客戶用什麼傳回來（LINE、Email…）；app＝已有 demo app 時的 App 名（沒有就不填）；
+        reply_via＝客戶用什麼回覆（LINE、Email…）；app＝已有 demo app 時的 App 名（沒有就不填）；
         doc＝這份文件對客戶的名稱；allow＝這次放行的詞（客戶自己會講的內部講法）。"""
         for k, v in (("client", client), ("by", by), ("meeting", meeting)):
             if not str(v or "").strip():
                 raise ProposalError(f"Proposal() 要給 {k}")
+        super().__init__(tenant=client, app=app, purposes=[PROPOSAL], shots=".", made=made, title=doc)
         self.client, self.by, self.by_title, self.company = client, by, by_title, company
-        self.reply_via, self.app, self.doc, self.allow = reply_via, app, doc, tuple(allow)
+        self.reply_via, self.doc, self.allow = reply_via, doc, tuple(allow)
         self.meeting = _dt.date.fromisoformat(meeting) if isinstance(meeting, str) else meeting
-        if isinstance(made, str):
-            made = _dt.date.fromisoformat(made)
-        self.made = made or _dt.datetime.now(TW).date()
         if self.meeting > self.made:
             raise ProposalError(f"會議日 {self.meeting} 在製作日 {self.made} 之後：提案是會議後整理的")
         self.glossary = glossary or _gl.load()
         self._hero = self._goal = self._first = self._road = self._who = self._asks = self._confirm = None
         self._items, self._questions, self._commits = [], [], []
-        self._prose, self._explained, self._screens = [], set(), []
+        self._prose, self._explained, self._screens, self._draft = [], set(), [], True
+
+    @staticmethod
+    def _check_purposes(purposes):
+        return (PROPOSAL,)
+
+    @property
+    def name(self):
+        return f"{self.app} {self.doc}" if self.app else self.doc
+
+    def filename(self, ext=".pdf"):
+        return proposal_filename(self.client, self.made, ext, self.app, self._draft)
+
+    # 頁序固定、頁面由 write() 產生：不接受手排的頁
+    def slide(self, *a, **kw):
+        raise ProposalError("業務提案的頁序固定：用 p.goal()／p.first()／p.roadmap()…，不手排頁面")
+
+    raw = divider = cover = back_cover = toc = section = slide
 
     # ───────────── 文字 ─────────────
     @staticmethod
@@ -134,6 +138,10 @@ class Proposal:
             if not self._plain(v):
                 raise ProposalError(f"{where} 要寫 {k}")
 
+    def _short(self, where, title, limit=TITLE_MAX):
+        if len(self._plain(title)) > limit:
+            raise ProposalError(f"{where} 的標題 ≤ {limit} 字（是頁標題，也會進目錄）：{self._plain(title)}")
+
     @staticmethod
     def _count(where, rows, lo_hi, what):
         lo, hi = lo_hi
@@ -146,84 +154,73 @@ class Proposal:
         return self._screen(path, caption, DEMO)
 
     def mock(self, path, caption):
-        """依客戶情景畫的示意畫面（mock_shot.mjs 轉的圖）。圖上會標「示意畫面」，章節下方自動附「系統還沒做」的說明。"""
+        """依客戶情景畫的示意畫面（mock_shot.mjs 轉的圖）。圖上會標「示意畫面」，圖旁自動附「系統還沒做」的說明。"""
         return self._screen(path, caption, MOCK)
 
     def _screen(self, path, caption, kind):
-        p = Path(path)
+        p = Path(path).resolve()
         if not p.is_file():
             raise ProposalError(f"找不到畫面檔：{path}（示意畫面先用 mock_shot.mjs 轉成圖）")
         self._need(f"{kind} {p.name}", caption=caption)
-        s = dict(path=p, caption=caption, kind=kind)
+        raw = p.read_bytes()
+        if raw[:8] == b"\x89PNG\r\n\x1a\n":
+            w, h = int.from_bytes(raw[16:20], "big"), int.from_bytes(raw[20:24], "big")
+        else:
+            try:
+                from PIL import Image
+                with Image.open(p) as im:
+                    w, h = im.size
+            except ImportError:
+                raise ProposalError(f"畫面檔用 PNG，或先裝 Pillow（pip install pillow）才讀得到尺寸：{p.name}") from None
+        s = dict(path=p, caption=caption, kind=kind, w=w, h=h)
         self._screens.append(s)
         return s
 
-    def _fig(self, s, where):
-        uri, w, h = self._embed(s["path"])
-        tall = " tall" if h > w * 1.25 else ""
-        cap = self._t(s["caption"], where)
+    def _fig(self, s, maxw, maxh):
+        """畫面包深色框（框上標示範畫面／示意畫面），下面是圖說。圖用相對路徑引用，render.mjs 轉 PDF 時內嵌。"""
+        k = min(maxw / s["w"], (maxh - self._BAR) / s["h"], 1.6)
+        W, H = round(s["w"] * k), round(s["h"] * k)
+        src = quote(os.path.relpath(s["path"], self._out.parent).replace("\\", "/"))
         alt = escape(f"{s['kind']}：{self._plain(s['caption'])}")
-        return (f'<figure class="screen{tall}"><img src="{uri}" width="{w}" height="{h}" alt="{alt}">'
-                f'<figcaption><span class="tag">{s["kind"]}</span><span>{cap}</span><span class="zm">點圖放大</span></figcaption></figure>')
-
-    @staticmethod
-    def _embed(path):
-        """圖片內嵌成 data URI（有 Pillow 就縮到 1280 寬內、轉 WebP；沒有就原檔）。→ (uri, 寬, 高)"""
-        raw = path.read_bytes()
-        mime = {".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".webp": "image/webp",
-                ".gif": "image/gif"}.get(path.suffix.lower())
-        if not mime:
-            raise ProposalError(f"畫面檔要是 PNG／JPG／WebP：{path.name}")
-        w = h = 0
-        try:
-            from PIL import Image
-            im = Image.open(io.BytesIO(raw))
-            resized = im.width > IMG_MAXW
-            if resized:
-                im = im.resize((IMG_MAXW, round(im.height * IMG_MAXW / im.width)), Image.LANCZOS)
-            w, h = im.size
-            buf = io.BytesIO()
-            im.convert("RGB").save(buf, "WEBP", quality=88, method=6)
-            if resized or buf.tell() < len(raw):
-                raw, mime = buf.getvalue(), "image/webp"
-        except ImportError:
-            if raw[:8] == b"\x89PNG\r\n\x1a\n":
-                w, h = int.from_bytes(raw[16:20], "big"), int.from_bytes(raw[20:24], "big")
-        return f"data:{mime};base64,{base64.b64encode(raw).decode()}", w or 960, h or 540
+        return (f'<figure class="p-fig"><div class="shot framed window" style="width:{W}px;height:{H + self._BAR}px">'
+                f'<div class="bar"><i></i><i></i><i></i><span>{s["kind"]}</span></div>'
+                f'<div class="img" style="height:{H}px"><img src="{src}" alt="{alt}"></div></div>'
+                f'<div class="cap">{self.chip(s["kind"], "info")} {self._t(s["caption"], "圖說")}</div></figure>')
 
     # ───────────── 公版名詞 ─────────────
-    def term(self, name):
-        """在這個位置放公版解釋（references/glossary.md），回傳 HTML；用在 who() 卡片的 term=。"""
+    def explain(self, name):
+        """在這個位置放公版解釋（references/glossary.md），回傳 HTML；who() 卡片用 term="FDE" 就會放。"""
         n, plain, isnt = _gl.define(name, self.glossary)
         self._explained.add(n)
-        return (f'<div class="term"><b>{escape(name)} 是什麼？</b>{escape(plain)}'
-                + (f'<span class="isnt">{escape(isnt)}</span>' if isnt else "") + "</div>")
+        return (f'<div class="p-term"><b>{escape(name)} 是什麼？</b>{escape(plain)}'
+                + (f'<span>{escape(isnt)}</span>' if isnt else "") + "</div>")
 
     # ───────────── 章節 ─────────────
     def hero(self, title, lead=""):
         """封面：一句話講客戶要的結果（用客戶自己的話；**重點**會上色），≤ 30 字。lead＝這是哪次會議後整理的、怎麼看。"""
         self._need("hero()", title=title)
-        if len(self._plain(title)) > HERO_MAX:
-            raise ProposalError(f"封面標題 ≤ {HERO_MAX} 字：{self._plain(title)}")
+        self._short("hero()", title, HERO_MAX)
         self._hero = dict(title=title, lead=lead)
 
-    def goal(self, title, outcomes, lead="", context="", note="", nav="您要的結果"):
-        """1 您要的結果（必填）。title＝用客戶的話重述目標；outcomes＝[(結果, 說明)] 2～5 個，一件接一件；
+    def goal(self, title, outcomes, lead="", context="", note=""):
+        """您要的結果（必填）。title＝用客戶的話重述目標（頁標題）；outcomes＝[(結果, 說明)] 2～5 個，一件接一件；
         context＝客戶講過的現況（會議裡他自己說的）；note＝範圍說明（例：兩間店都適用，建議先從哪一間開始）。"""
         self._need("goal()", title=title)
+        self._short("goal()", title)
         outcomes = [tuple(o) for o in outcomes]
         self._count("goal()", outcomes, OUTCOMES, "結果")
         for o in outcomes:
             if len(o) != 2 or not self._plain(o[0]) or not self._plain(o[1]):
                 raise ProposalError("goal() 的 outcomes 每個要是 (結果, 說明)")
-        self._goal = dict(title=title, outcomes=outcomes, lead=lead, context=context, note=note, nav=nav)
+        self._goal = dict(title=title, outcomes=outcomes, lead=lead, context=context, note=note)
 
-    def first(self, title, feels, weeks, lead="", also=None, nav="第一個月"):
-        """2 第一個月（必填）：客戶最先感受到的幾件事＋首月逐週怎麼走。
+    def first(self, title, feels, weeks, lead="", also=None):
+        """第一個月（必填）：客戶最先感受到的幾件事＋首月逐週怎麼走。有畫面的事另外各一頁。
         feels＝[dict(when, title, text, screen=None, limit="")] 1～4 個：when＝哪一週看得到（必填）；
           screen＝p.demo(…)／p.mock(…)／不放；limit＝「這不是什麼」（例：時間是估算，不是定位），有就寫。
-        weeks＝[(第幾週, 做什麼)] 2～5 列，寫到週；also＝dict(text, screen=None)：補一塊（例：手機上也看得到）。"""
+        weeks＝[(第幾週, 做什麼)] 2～5 列，寫到週；also＝dict(title, text, screen)：多一頁補充畫面（例：手機上也看得到）。"""
         self._need("first()", title=title)
+        self._short("first()", title)
         feels = [dict(f) for f in feels]
         self._count("first()", feels, FEELS, "感受")
         for i, f in enumerate(feels, 1):
@@ -231,17 +228,25 @@ class Proposal:
                 if not self._plain(f.get(k)):
                     raise ProposalError(f"first() 第 {i} 件事沒有 {k}"
                                         + ("：每件事都要寫哪一週看得到" if k == "when" else ""))
+            self._short(f"first() 第 {i} 件事", f["title"])
         weeks = [tuple(w) for w in weeks]
         self._count("first()", weeks, WEEKS, "週次")
         if any(len(w) != 2 or not self._plain(w[0]) or not self._plain(w[1]) for w in weeks):
             raise ProposalError("first() 的 weeks 每列要是 (第幾週, 做什麼)")
-        self._first = dict(title=title, feels=feels, weeks=weeks, lead=lead, also=also, nav=nav)
+        if also is not None:
+            also = dict(also)
+            if not also.get("screen") or not self._plain(also.get("text")):
+                raise ProposalError("first() 的 also 要有 text 和 screen（補充畫面那一頁）")
+            also.setdefault("title", "手機上也看得到")
+            self._short("first() 的 also", also["title"])
+        self._first = dict(title=title, feels=feels, weeks=weeks, lead=lead, also=also)
 
-    def roadmap(self, title, total, basis, phases, source, lead="", unchanged="", nav="怎麼走"):
-        """3 接下來怎麼走（必填）。total＝整體多久（例：約 4–6 個月）；basis＝這個範圍什麼時候確定（必填，例：現場評估後確認）；
+    def roadmap(self, title, total, basis, phases, source, lead="", unchanged=""):
+        """接下來怎麼走（必填）。total＝整體多久（例：約 4–6 個月）；basis＝這個範圍什麼時候確定（必填，例：現場評估後確認）；
         phases＝[(階段, 做什麼, 說明)] 2～5 個，階段名就是工作清單 items() 用的時間（例：首月／首月之後／再之後）；
         source＝這些時程的來源（會議紀錄、FDE 估時…），進承諾清單；unchanged＝這段期間客戶現在的做法哪些照常。"""
         self._need("roadmap()", title=title, total=total, source=source)
+        self._short("roadmap()", title)
         if not self._plain(basis):
             raise ProposalError("roadmap() 要寫 basis：整體時間只寫範圍、不寫什麼時候確定，客戶會當成承諾")
         phases = [tuple(ph) for ph in phases]
@@ -252,15 +257,14 @@ class Proposal:
         if len(set(names)) != len(names):
             raise ProposalError("roadmap() 的階段名重複：" + "、".join(names))
         self._road = dict(title=title, total=total, basis=basis, phases=phases, source=source, lead=lead,
-                          unchanged=unchanged, nav=nav)
+                          unchanged=unchanged)
 
     def who(self, cards, title="誰來幫您", note=""):
-        """誰來幫您（選配）：cards＝[dict(title, points=[…], term=None, kicker=None)]。
+        """誰來幫您（選配）：cards＝[dict(title, points=[…], term=None, kicker=None)] 1～4 張。
         points 每個是一句話，或 (一句話, 補一句「這不是什麼」)；term＝公版名詞（例："FDE"），卡片裡自動放解釋。
-        note＝卡片下方一句（例：內容與費用寫在報價單裡）。"""
+        note＝頁面導言（例：內容與費用寫在報價單裡）。"""
         cards = [dict(c) for c in cards]
-        if not 1 <= len(cards) <= 4:
-            raise ProposalError("who() 要 1～4 張卡")
+        self._count("who()", cards, WHO, "卡片")
         for c in cards:
             if not self._plain(c.get("title")) or not c.get("points"):
                 raise ProposalError("who() 每張卡要有 title 和 points")
@@ -275,7 +279,7 @@ class Proposal:
 
     def items(self, rows):
         """完整工作清單（必填）：rows＝[(編號, 標題, 說明, 階段)]。編號像 A1、B2（回覆時用來指哪一項，同字母自成一組）；
-        階段要是 roadmap() 的階段名——**每一項都掛一個時間**。"""
+        階段要是 roadmap() 的階段名——**每一項都掛一個時間**。每頁 8 項，自動分頁。"""
         rows = [tuple(r) for r in rows]
         if not rows:
             raise ProposalError("items() 至少一項")
@@ -297,29 +301,28 @@ class Proposal:
                 raise ProposalError(f"{i} 沒有掛階段：每一項工作都要標在哪個階段做")
         self._items = rows
 
-    def questions(self, rows, title="兩個小問題（可不填）"):
-        """確認頁的小問題（選配，≤ 3 題）：rows＝[(問題, [選項 2～4 個])]。只問會影響下一步的事。"""
+    def questions(self, rows):
+        """回覆時順便問的小問題（選配，≤ 3 題）：rows＝[(問題, [選項 2～4 個])]。只問會影響下一步的事。"""
         rows = [(q, list(opts)) for q, opts in rows]
         if len(rows) > QUESTIONS_MAX:
             raise ProposalError(f"小問題最多 {QUESTIONS_MAX} 題")
         for q, opts in rows:
             self._need("questions()", 問題=q)
             self._count(f"「{self._plain(q)}」", opts, OPTIONS, "選項")
-        nums = "一兩三"
-        if title == "兩個小問題（可不填）" and rows:
-            title = f"{nums[len(rows) - 1]}個小問題（可不填）"
-        self._questions = dict(rows=rows, title=title) if rows else []
+        self._questions = rows
 
-    def confirm(self, next_step, title=None, text="", nav=None):
-        """4 確認與回覆（必填）。next_step＝客戶傳回來之後會發生什麼（必填，例：我會跟您約現場評估，接著送上報價單）。"""
+    def confirm(self, next_step, title=None, text=""):
+        """確認與回覆（必填）。next_step＝客戶回覆之後會發生什麼（必填，例：我會跟您約現場評估，接著送上報價單）。
+        title 省略＝「照這樣進行，回覆{by}就好」；text＝工作清單頁的導言（省略＝自動）。"""
         if not self._plain(next_step):
-            raise ProposalError("confirm() 要寫 next_step：客戶傳回來之後，下一步是什麼")
-        self._confirm = dict(next_step=next_step, title=title or f"照這樣進行，傳給 {self.by}", text=text,
-                             nav=nav or f"傳給 {self.by}")
+            raise ProposalError("confirm() 要寫 next_step：客戶回覆之後，下一步是什麼")
+        title = title or f"照這樣進行，回覆{self._to()}就好"
+        self._short("confirm()", title)
+        self._confirm = dict(next_step=next_step, title=title, text=text)
 
     def commit(self, phrase, source):
         """承諾清單：文字裡出現的每個時間、日期、金額、保障、頻率，都登記「原文片語＋來源」。
-        phrase 要和文件裡的字一模一樣（含數字與單位）；source＝會議紀錄、公版條款或使用者確認（例：「12/5 會議，老闆同意」）。"""
+        phrase 要和文件裡的字一模一樣（含數字與單位）；source＝會議紀錄、公司條款或使用者確認（例：「12/5 會議，老闆同意」）。"""
         if not self._plain(phrase) or not self._plain(source):
             raise ProposalError("commit(phrase, source) 兩個都要寫：承諾沒有來源就不能放進提案")
         self._commits.append((self._plain(phrase), self._plain(source)))
@@ -327,8 +330,8 @@ class Proposal:
     # ───────────── 檢查 ─────────────
     def _scan(self):
         """作者寫的每段文字 → [(哪裡, 類型, 片語, 整句)]：還沒登記來源的承諾。"""
-        own = {f"{self.meeting.month}/{self.meeting.day}", f"{self.meeting.month} 月 {self.meeting.day} 日",
-               f"{self.meeting.month}月{self.meeting.day}日"}
+        own = {f"{self.meeting.month}/{self.meeting.day}", f"{self.meeting.month}月{self.meeting.day}日",
+               f"{self.meeting.month}月{self.meeting.day}號"}
         phrases = [c[0] for c in self._commits]
         missing = []
         for where, text in self._prose:
@@ -342,7 +345,7 @@ class Proposal:
             for kind, rx in PROMISES:
                 for m in rx.finditer(masked):
                     tok = m.group(0).strip()
-                    if kind == "日期" and re.sub(r"\s+", "", tok) in {re.sub(r"\s+", "", o) for o in own}:
+                    if kind == "日期" and re.sub(r"\s+", "", tok) in own:
                         continue
                     if any(a <= m.start() and m.end() <= b for a, b in spans):
                         continue
@@ -394,7 +397,26 @@ class Proposal:
             rows.append((kind, ph, source))
         return rows
 
-    # ───────────── 輸出 ─────────────
+    # ───────────── 頁面 ─────────────
+    def _page(self, part, title, lede, body, kicker=None, bg="light"):
+        Deck.slide(self, part, title, lede, body, kicker=kicker, bg=bg)
+
+    def _kind_note(self, kind):
+        _, plain, isnt = _gl.define(kind, self.glossary)
+        self._explained.add(kind)
+        return f'<div class="small">{kind}：{escape(plain)}{escape(isnt)}</div>'
+
+    @staticmethod
+    def _split(rows, size):
+        """分頁，每頁最多 size 列；各頁列數盡量平均（10 列、每頁 8 → 5＋5，不要 8＋2）。"""
+        pages = -(-len(rows) // size)
+        per = -(-len(rows) // pages) if pages else size
+        return [(k, rows[i:i + per]) for k, i in enumerate(range(0, len(rows), per))]
+
+    def _to(self):
+        """署名的人名：英文名前後加空格（回覆 YIAN 就好），中文名不加（回覆小安就好）。"""
+        return f" {self.by} " if self.by.isascii() else self.by
+
     def _build(self):
         missing = [n for n, v in (("hero()", self._hero), ("goal()", self._goal), ("first()", self._first),
                                   ("roadmap()", self._road), ("asks()", self._asks), ("items()", self._items),
@@ -405,73 +427,68 @@ class Proposal:
         stray = [f"{i}「{self._plain(w)}」" for i, _, _, w in self._items if self._plain(w) not in phases]
         if stray:
             raise ProposalError(f"工作項目的階段要是 roadmap() 的階段名（{'／'.join(phases)}）：{'、'.join(stray)}")
-        navs = [self._goal["nav"], self._first["nav"], self._road["nav"], self._confirm["nav"]]
-        self._prose, self._explained, t = [], set(), self._t
+        self.slides, self._prose, self._explained, t = [], [], set(), self._t
         g, f, r, c = self._goal, self._first, self._road, self._confirm
-
-        def nxt(n, label):
-            return (f'<a class="next" href="#ch{n}"><span>接著看</span><b>{escape(self._plain(label))}</b>'
-                    f'{_icon("down")}</a>')
-
-        def head(n, kicker, title, lead=""):
-            return (f'<header class="ch-h"><span class="no">{n}</span><div><div class="kicker">{escape(kicker)}</div>'
-                    f'<h2>{t(title, f"第 {n} 章標題")}</h2></div></header>'
-                    + (f'<p class="lead">{t(lead, f"第 {n} 章導言")}</p>' if self._plain(lead) else ""))
+        via, by = escape(self.reply_via), escape(self.by)
+        met = f"{self.meeting.year}/{self.meeting.month}/{self.meeting.day}"
 
         # 封面
-        made = f"{self.made.year}/{self.made.month}/{self.made.day}"
-        met = f"{self.meeting.year}/{self.meeting.month}/{self.meeting.day}"
-        over = "".join(f'<div><b>{i} {a}</b><span>{escape(b)}</span></div>' for i, (a, b) in enumerate(
-            (("看目標", navs[0]), ("看畫面", navs[1]), ("傳給我", "照這樣進行")), 1))
-        hero = (f'<header class="hero" id="top"><div class="who">{LOGO}<div><b>{escape(self.client)}</b>'
-                f'<span>{escape(self.doc)}　{met} 會後整理</span></div></div>'
-                f'<h1>{t(self._hero["title"], "封面標題", hl=True)}</h1>'
-                + (f'<p>{t(self._hero["lead"], "封面導言")}</p>' if self._plain(self._hero["lead"]) else "")
-                + f'<div class="over">{over}</div><a class="start" href="#ch1">開始看{_icon("down")}</a>'
-                f'<div class="by">{escape(self.by)}｜{escape(self.company)}　{escape(self.by_title)}'
-                f'<span>製作日 {made}</span></div></header>')
+        meta = [("客戶", escape(self.client)), ("會議", met), ("顧問", f"{by}｜{escape(self.by_title)}")] \
+            + ([("App", escape(self.app))] if self.app else [])
+        m = "".join(f"<div><span>{k}</span>{v}</div>" for k, v in meta)
+        how = "".join(f'<li><span>{i}</span><div><b>{a}</b>{b}</div></li>' for i, (a, b) in enumerate((
+            (P_GOAL, "我們聽到的目標"), (P_FIRST, "最先看到的幾件事，和每一週做什麼"),
+            (P_ROAD, "整體多久、誰來幫忙、想請您幫忙的"), (P_CONFIRM, "完整工作清單，照這樣進行就回覆")), 1))
+        stamp = '<span class="p-draft">草稿</span>' if self._draft else ""
+        Deck.raw(self, f"""<div class="cover p-cover"><div class="cv-l">{LOGO}<div class="cv-k">AI GO · {escape(self.client)} · {escape(self.doc)}</div>
+<h1><span class="app">{escape(self.client)}</span>{t(self._hero["title"], "封面標題", hl=True)}</h1>
+<p class="cv-sub">{t(self._hero["lead"], "封面導言")}</p>
+<div class="cv-date"><span>製作日</span><b>{self.made:%Y.%m.%d}</b>{stamp}</div>
+<div class="cv-meta">{m}</div></div><div class="cv-r"><ol class="p-how">{how}</ol></div></div>""", cls="cover-slide")
 
-        # 1 您要的結果
-        outs = "".join(f'<li><span class="n">{i}</span><div><h3>{t(a, "結果")}</h3><p>{t(b, "結果說明")}</p></div></li>'
+        # 您要的結果
+        n = len(g["outcomes"])
+        outs = "".join(f'<div class="p-out"><span class="n">{i}</span><div><b>{t(a, "結果")}</b><p>{t(b, "結果說明")}</p></div></div>'
                        for i, (a, b) in enumerate(g["outcomes"], 1))
-        ch1 = (head(1, g["nav"], g["title"], g["lead"])
-               + (f'<p class="ctx">{t(g["context"], "現況")}</p>' if self._plain(g["context"]) else "")
-               + f'<ol class="outs">{outs}</ol>'
-               + (f'<p class="note">{t(g["note"], "第 1 章補充")}</p>' if self._plain(g["note"]) else "")
-               + nxt(2, f["title"]))
+        body = (f'<p class="p-ctx">{t(g["context"], "現況")}</p>' if self._plain(g["context"]) else "") \
+            + f'<div class="p-outs" style="grid-template-columns:repeat({2 if n in (2, 4) else 3},1fr)">{outs}</div>' \
+            + (self.note(t(g["note"], "範圍說明")) if self._plain(g["note"]) else "")
+        self._page(P_GOAL, t(g["title"], "目標"), t(g["lead"], "目標導言"), body)
 
-        # 2 第一個月
-        feels = ""
+        # 第一個月：總覽（每件事哪一週＋逐週）→ 有畫面的各一頁
+        cards = ""
         for i, x in enumerate(f["feels"], 1):
-            fig = self._fig(x["screen"], "圖說") if x.get("screen") else ""
-            limit = f'<p class="limit">{t(x["limit"], "限制說明")}</p>' if self._plain(x.get("limit")) else ""
-            feels += (f'<article class="feel{" has-fig" if fig else ""}"><div class="txt"><div class="when">'
-                      f'<span class="n">{i}</span>{escape(self._plain(x["when"]))}</div><h3>{t(x["title"], "感受")}</h3>'
-                      f'<p>{t(x["text"], "感受說明")}</p>{limit}</div>{fig}</article>')
-        also = ""
-        if f["also"]:
-            a = f["also"]
-            fig = self._fig(a["screen"], "圖說") if a.get("screen") else ""
-            also = f'<div class="also{" has-fig" if fig else ""}">{fig}<p>{t(a["text"], "補充畫面")}</p></div>'
+            limit = f'<p class="p-limit">{t(x["limit"], "限制說明")}</p>' if self._plain(x.get("limit")) else ""
+            cards += (f'<div class="p-feel"><div class="when"><span class="n">{i}</span>{escape(self._plain(x["when"]))}</div>'
+                      f'<h3>{t(x["title"], "感受")}</h3><p>{t(x["text"], "感受說明")}</p>{limit}</div>')
         weeks = "".join(f'<div><b>{escape(self._plain(a))}</b><span>{t(b, "週次")}</span></div>' for a, b in f["weeks"])
-        kinds = {s["kind"] for x in f["feels"] + ([f["also"]] if f["also"] else []) for s in [x.get("screen")] if s}
-        notes = ""
-        for k in (DEMO, MOCK):
-            if k in kinds:
-                _, plain, isnt = _gl.define(k, self.glossary)
-                self._explained.add(k)
-                notes += f'<p class="fine">標「{k}」的圖：{escape(plain)}{escape(isnt)}</p>'
-        ch2 = (head(2, f["nav"], f["title"], f["lead"]) + feels + also
-               + f'<h3 class="sub">{_icon("clock")}首月逐週怎麼走</h3><div class="weeks">{weeks}</div>' + notes
-               + nxt(3, r["title"]))
+        body = (f'<div class="p-feels" style="grid-template-columns:repeat({max(len(f["feels"]), 2)},1fr)">{cards}</div>'
+                f'<h3 class="p-sub">首月逐週怎麼走</h3>'
+                f'<div class="p-weeks" style="grid-template-columns:repeat({len(f["weeks"])},1fr)">{weeks}</div>')
+        self._page(P_FIRST, t(f["title"], "第一個月"), t(f["lead"], "第一個月導言"), body)
+        shown = [(x["title"], x["text"], x["screen"], x["when"], x.get("limit")) for x in f["feels"] if x.get("screen")]
+        if f["also"]:
+            shown.append((f["also"]["title"], f["also"]["text"], f["also"]["screen"], "", ""))
+        for title, text, s, when, limit in shown:
+            tall = s["h"] > s["w"] * 1.1
+            side = (f'<h4>什麼時候看得到</h4><p>{self.chip(escape(self._plain(when)), "info")}</p>' if when else "") \
+                + (f'<h4>要先知道的</h4><p>{escape(self._plain(limit))}</p>' if self._plain(limit) else "") \
+                + self._kind_note(s["kind"])
+            body = self.row(self._fig(s, 440 if tall else 960, 560), f'<div class="grow p-side">{side}</div>', gap=40)
+            kicker = P_FIRST + (f" · {escape(self._plain(when))}" if when else "")
+            # 總覽頁已經收過這件事的文字；補充畫面（also）的文字只出現在這一頁，要列入檢查
+            lede = escape(self._plain(text)) if when else t(text, "補充畫面")
+            self._page(P_FIRST, escape(self._plain(title)), lede, body, kicker=kicker, bg="soft")
 
-        # 3 怎麼走、誰來幫您、想請您幫忙的
+        # 怎麼走
         steps = "".join(f'<li><div class="when">{escape(self._plain(a))}</div><h3>{t(b, "階段")}</h3>'
                         + (f'<p>{t(d, "階段說明")}</p>' if self._plain(d) else "") + "</li>" for a, b, d in r["phases"])
-        ch3 = (head(3, r["nav"], r["title"], r["lead"])
-               + f'<div class="total">{_icon("clock")}<div><b>整體{escape(self._plain(r["total"]))}</b>'
-                 f'<span>{escape(self._plain(r["basis"]))}</span></div></div><ol class="line">{steps}</ol>'
-               + (f'<p class="note">{t(r["unchanged"], "照常使用")}</p>' if self._plain(r["unchanged"]) else ""))
+        body = (f'<div class="p-total"><b>整體{escape(self._plain(r["total"]))}</b><span>{escape(self._plain(r["basis"]))}</span></div>'
+                f'<ol class="p-line" style="grid-template-columns:repeat({len(r["phases"])},1fr)">{steps}</ol>'
+                + (self.note(t(r["unchanged"], "照常使用")) if self._plain(r["unchanged"]) else ""))
+        self._page(P_ROAD, t(r["title"], "怎麼走"), t(r["lead"], "怎麼走導言"), body)
+
+        # 誰來幫您
         if self._who:
             w = self._who
             cards = ""
@@ -479,125 +496,92 @@ class Proposal:
                 pts = ""
                 for pt in cd["points"]:
                     a, b = (pt, "") if isinstance(pt, str) else pt
-                    pts += f'<li>{_icon("check")}<div>{t(a, "協助")}' + (f'<small>{t(b, "協助補充")}</small>' if b else "") + "</div></li>"
-                kicker = cd.get("kicker") or f"協助{'一二三四五六'[i]}"
-                cards += (f'<article class="card{" dark" if i == 0 else ""}"><div class="kicker">{escape(kicker)}</div>'
-                          f'<h3>{t(cd["title"], "協助標題")}</h3>' + (self.term(cd["term"]) if cd.get("term") else "")
-                          + f'<ul>{pts}</ul></article>')
-            ch3 += (f'<h3 class="sub">{_icon("people")}{t(w["title"], "小標")}</h3>{cards}'
-                    + (f'<p class="fine">{t(w["note"], "協助補充")}</p>' if self._plain(w["note"]) else ""))
+                    pts += f'<li>{t(a, "協助")}' + (f'<small>{t(b, "協助補充")}</small>' if b else "") + "</li>"
+                kicker = cd.get("kicker") or f"協助{'一二三四'[i]}"
+                cards += (f'<div class="p-who{" dark" if i == 0 else ""}"><div class="k">{escape(kicker)}</div>'
+                          f'<h3>{t(cd["title"], "協助標題")}</h3>' + (self.explain(cd["term"]) if cd.get("term") else "")
+                          + f'<ul>{pts}</ul></div>')
+            body = f'<div class="p-whos" style="grid-template-columns:repeat({max(len(w["cards"]), 2)},1fr)">{cards}</div>'
+            self._page(P_ROAD, t(w["title"], "誰來幫您"), t(w["note"], "協助導言"), body)
+
+        # 想請您幫忙的
         a = self._asks
-        rows = "".join(f'<li><b>{t(x, "請您幫忙")}</b>' + (f'<span>{t(y, "請您幫忙補充")}</span>' if self._plain(y) else "") + "</li>"
-                       for x, y in a["rows"])
-        ch3 += (f'<h3 class="sub">{_icon("flag")}{t(a["title"], "小標")}</h3><ul class="asks">{rows}</ul>'
-                + (f'<p class="fine">{t(a["note"], "請您幫忙補充")}</p>' if self._plain(a["note"]) else ""))
+        body = self.steps([(t(x, "請您幫忙"), t(y, "請您幫忙補充")) for x, y in a["rows"]], "p-asks")
+        self._page(P_ROAD, t(a["title"], "請您幫忙標題"), t(a["note"], "請您幫忙導言"), body)
 
-        # 4 確認與回覆（先組，讓它的文字也進名詞偵測）
-        n = len(self._items)
-        intro = c["text"] or f"下面 {n} 項是完整的工作清單。我們先照這樣進行；哪一項您想改、或先不用，再打開調整。"
-        lis = ""
-        for i, title, text, when in self._items:
-            lis += (f'<li data-id="{i}"><div class="it"><span class="id">{i}</span><div><b>{t(title, f"{i} 標題")}</b>'
-                    f'<p>{t(text, f"{i} 說明")}</p></div><span class="when">{escape(self._plain(when))}</span></div>'
-                    f'<div class="pick"><button type="button" data-v="change" aria-pressed="false">這項要改</button>'
-                    f'<button type="button" data-v="skip" aria-pressed="false">先不用</button></div></li>')
-        qs = ""
+        # 完整工作清單（每頁 8 項）與確認頁：先組好，讓它們的文字也進名詞偵測
+        rows = [[f"<b>{i}</b>", f"<b>{t(title, f'{i} 標題')}</b>", t(text, f"{i} 說明"), self.chip(escape(self._plain(when)), "info")]
+                for i, title, text, when in self._items]
+        lede = t(c["text"], "工作清單導言") or f"共 {len(rows)} 項，我們先照這樣進行。哪一項您想改、或先不用，回覆時告訴我編號就好。"
+        ids = [i for i, *_ in self._items]
+        eg = f"{ids[min(1, len(ids) - 1)]} 要改" + (f"、{ids[-1]} 先不用" if len(ids) > 2 else "")
+        how = [("都可以", f"在 {via} 回覆{escape(self._to()).rstrip()}：「照這樣進行」。"),
+               ("有想調整的", f"告訴我項目編號和想怎麼調整，例如「{eg}」。沒提到的項目照這樣進行。")]
         if self._questions:
-            for qi, (q, opts) in enumerate(self._questions["rows"]):
-                chips = "".join(f'<button type="button" data-q="{qi}" data-o="{escape(self._plain(o))}" aria-pressed="false">'
-                                f'{t(o, "選項")}</button>' for o in opts)
-                qs += f'<div class="q"><b>{t(q, "小問題")}</b><div class="chips">{chips}</div></div>'
-            qs = f'<h3 class="sub">{t(self._questions["title"], "小標")}</h3>{qs}'
-        via, by = escape(self.reply_via), escape(self.by)
-        ch4 = (head(4, "最後一步", c["title"]) + f'<p class="ctx">{t(intro, "第 4 章導言")}</p>'
-               + f'<details class="items"><summary>{_icon("list")}<div><b>完整工作清單（{n} 項，<span id="p-sum">目前都照這樣</span>）</b>'
-                 f'<span>要改才需要打開</span></div>{_icon("down", "chev")}</summary><ul>{lis}</ul>'
-                 f'<button type="button" class="reset" id="p-reset">全部恢復成照這樣</button></details>' + qs
-               + '<label class="memo"><b>想補充的（可不填）</b><textarea id="p-note" rows="3" '
-                 'placeholder="想調整的地方、其他想說的"></textarea></label>'
-               + f'<div class="cta"><h3>{t(c["title"], "確認標題")}</h3>'
-                 f'<p>按下後會開啟分享，選 {via} 傳給我就好。沒改任何項目也可以直接傳。{t(c["next_step"], "下一步")}</p>'
-                 f'<div class="state" id="p-state">目前：全部照這樣進行</div>'
-                 f'<button type="button" id="p-send">{_icon("send")}<span>照這樣進行，傳給 {by}</span></button>'
-                 f'<p class="fine">手機會開啟分享；不能分享時，內容會自動複製，您貼到 {by} 的 {via} 就好。'
-                 f'<b>這一頁不會自動送出任何資料。</b></p>'
-                 f'<textarea id="p-msg" class="msg" rows="6" readonly hidden></textarea></div>'
-               + f'<p class="fine">也可以直接在 {via} 回覆 {by}：「照這樣進行」，或告訴我想調整的項目。</p>')
+            qs = "".join(f'<div class="p-q"><b>{t(q, "小問題")}</b><span>{"".join(self.chip(t(o, "選項")) for o in opts)}</span></div>'
+                         for q, opts in self._questions)
+            how.append(("順便告訴我（可不答）", qs))
+        reply = self.row(f'<div class="grow">{self.steps(how, "p-reply")}</div>',
+                         f'<div class="p-next"><div class="k">收到之後</div><p>{t(c["next_step"], "下一步")}</p>'
+                         f'<div class="by">{by}｜{escape(self.company)}　{escape(self.by_title)}</div></div>', gap=48)
+        confirm_title = t(c["title"], "確認標題")
 
-        # 公版名詞：文字裡用到、還沒在指定位置解釋的，自動收進第 3 章結尾
+        # 公版名詞：文字裡用到、還沒在指定位置解釋的，收成「名詞說明」頁（排在工作清單之前）
         text = "\n".join(x for _, x in self._prose)
         auto = [nm for nm in _gl.used(text, self.glossary) if nm not in self._explained]
-        if auto:
-            defs = ""
-            for nm in auto:
+        for k, chunk in self._split(auto, TERMS_PER_PAGE):
+            trs = []
+            for nm in chunk:
                 _, plain, isnt = _gl.define(nm, self.glossary)
-                defs += f"<dt>{escape(nm)}</dt><dd>{escape(plain)}" + (f"<span>{escape(isnt)}</span>" if isnt else "") + "</dd>"
-            ch3 += f'<h3 class="sub">名詞說明</h3><dl class="terms">{defs}</dl>'
-            self._explained.update(auto)
-        ch3 += nxt(4, c["title"])
+                trs.append([f"<b>{escape(nm)}</b>", escape(plain), escape(isnt)])
+            self._page(P_ROAD, "名詞說明" + self._part_no(k, len(auto), TERMS_PER_PAGE), "這份文件裡用到的詞，我們的意思是這樣。",
+                       self.table(["名詞", "是什麼", "不是什麼"], trs, ["170px", "auto", "40%"], "p-terms"))
+        self._explained.update(auto)
+        for k, chunk in self._split(rows, ITEMS_PER_PAGE):
+            self._page(P_CONFIRM, "完整工作清單" + self._part_no(k, len(rows), ITEMS_PER_PAGE), lede,
+                       self.table(["編號", "工作項目", "做什麼", "什麼時候"], chunk, ["80px", "360px", "auto", "150px"], "p-items"))
+        self._page(P_CONFIRM, confirm_title, "兩種回覆都可以，一句話就好。", reply)
 
-        nav = "".join(f'<a href="#ch{i}" data-ch="{i}"><span class="no">{i}</span><span class="lb">{escape(self._plain(x))}</span></a>'
-                      for i, x in enumerate(navs, 1))
-        body = (hero + f'<nav class="steps" id="p-nav">{nav}<div class="cnt"><b id="p-count">0</b><span>項要改</span></div></nav><main>'
-                + "".join(f'<section id="ch{i}" class="ch">{x}</section>' for i, x in enumerate((ch1, ch2, ch3, ch4), 1))
-                + f'</main><footer class="ft"><span>{by}｜{escape(self.company)}　{escape(self.by_title)}</span>'
-                  f'<span>為{escape(self.client)}準備</span></footer>')
-        long_nav = [x for x in navs if len(self._plain(x)) > NAV_MAX]
-        if long_nav:
-            raise ProposalError(f"章節的 nav 名稱 ≤ {NAV_MAX} 字（手機上方那一列放不下）：{'、'.join(long_nav)}")
-        return body
+        # 封底：回到客戶要的那句話
+        items = "".join(f"<span>{x}</span>" for x in (f"{by}｜{escape(self.by_title)}", escape(self.company),
+                                                      "Urfit Technology Co., Ltd. · Taipei", "ai-go.app"))
+        Deck.raw(self, f"""<div class="back">{LOGO}<div class="cv-k" style="margin:0 0 26px">AI GO · {escape(self.client)}</div>
+<h1>{t(self._hero["title"], hl=True)}</h1><p>{escape(self._plain(c["next_step"]))}</p><div class="contact">{items}</div></div>""",
+                 cls="back-slide")
 
     def write(self, approved_by="", out=None):
-        """輸出單一 HTML。approved_by 沒給＝草稿（檔名接「草稿」、頁首有草稿條，不能傳給客戶）；
-        承諾清單經使用者核准後填誰、哪天核准的（例：「王小明 2026-12-06」）才出正式檔。同時寫一份「…承諾清單.md」（不交付）。"""
-        body = self._build()
+        """輸出 HTML（PDF 用 render.mjs 產同名 .pdf）。approved_by 沒給＝草稿（檔名接「草稿」、每頁右上角有草稿標記，
+        不能交給客戶）；承諾清單經使用者核准後填誰、哪天核准的（例：「王小明 2026-12-06」）才出正式檔。
+        同時寫一份「…承諾清單.md」（不交付）。"""
+        self._draft = not self._plain(approved_by)
+        self._out = Path(out or self.filename(".html")).resolve()
+        self._build()
         stale = [ph for ph, _ in self._commits if not any(ph in text for _, text in self._prose)]
-        missing = self._scan()
         problems = self._lint()
         problems += [f"承諾清單登記了「{ph}」，但文件裡沒有這句：拿掉，或照文件裡的字改" for ph in stale]
         problems += [f"{where} 有{kind}「{tok}」沒登記來源：p.commit(\"…{tok}…\", source=\"…\")　〔{text}〕"
-                     for where, kind, tok, text in missing]
+                     for where, kind, tok, text in self._scan()]
         if problems:
             raise ProposalError("檢查沒過（%d 項）：\n  ・" % len(problems) + "\n  ・".join(problems))
-        draft = not self._plain(approved_by)
-        out = Path(out or proposal_filename(self.client, self.made, ".html", self.app, draft)).resolve()
+        self.extra_css = (HERE / "proposal.css").read_text(encoding="utf-8") + (
+            '\n.slide::after { content: "草稿・承諾清單尚未核准，不要交給客戶"; position: absolute; top: 20px; right: 104px; '
+            'padding: 3px 12px; border-radius: 4px; background: var(--warn-soft); color: var(--warn); font-size: 13px; font-weight: 700; }'
+            if self._draft else "")
+        out = Deck.write(self, self._out)
         rows = self.commitments()
-        data = dict(key=f"{self.client}:{self.made:%Y%m%d}", client=self.client, doc=self.doc, by=self.by,
-                    via=self.reply_via, made=f"{self.made.year}/{self.made.month}/{self.made.day}", draft=draft,
-                    items=[dict(id=i, title=self._plain(a)) for i, a, _, _ in self._items],
-                    questions=[self._plain(q) for q, _ in (self._questions["rows"] if self._questions else [])])
-        css = (HERE / "proposal.css").read_text(encoding="utf-8")
-        js = (HERE / "proposal.js").read_text(encoding="utf-8")
-        banner = '<div class="draft">草稿：承諾清單還沒核准，不要傳給客戶。</div>' if draft else ""
-        title = escape(f"{self.client}｜{self.doc}")
-        doc = (f'<!doctype html><html lang="zh-Hant"><head><meta charset="utf-8">'
-               f'<meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex">'
-               f'<title>{title}</title><style>{css}</style></head><body>{banner}<div class="wrap">{body}</div>'
-               f'<div class="toast" id="p-toast" role="status" aria-live="polite"></div>'
-               f'<div class="zoom" id="p-zoom" hidden><button type="button">關閉</button><img alt=""></div>'
-               f'<script type="application/json" id="p-data">{json.dumps(data, ensure_ascii=False).replace("</", "<\\/")}</script>'
-               f'<script>{js}</script></body></html>')
-        mb = len(doc.encode("utf-8")) / 1048576
-        if mb > SIZE_MAX_MB:
-            raise ProposalError(f"頁面 {mb:.1f} MB，超過 {SIZE_MAX_MB} MB：手機開不順，把畫面縮小或減少張數")
-        out.write_text(doc, encoding="utf-8")
         lines = [f"# {self.client} 業務提案 承諾清單（{self.made:%Y-%m-%d}）", "",
-                 "核准：" + (self._plain(approved_by) if not draft else "**尚未核准**（草稿）"), "",
+                 "核准：" + ("**尚未核准**（草稿）" if self._draft else self._plain(approved_by)), "",
                  "| # | 類型 | 內容 | 來源 |", "|---|---|---|---|"]
         lines += [f"| {i} | {k} | {x} | {s} |" for i, (k, x, s) in enumerate(rows, 1)]
         side = out.with_name(out.stem.replace(" 草稿", "") + " 承諾清單.md")
         side.write_text("\n".join(lines) + "\n", encoding="utf-8")
-        print(("草稿" if draft else "正式檔"), "→", out, f"（{mb:.2f} MB）")
-        if mb > SIZE_WARN_MB:
-            print(f"⚠ 頁面超過 {SIZE_WARN_MB} MB：手機網路慢時要等，考慮減少畫面張數")
-        print(f"承諾清單 {len(rows)} 項（{side.name}）：")
+        print(f"業務提案（{'草稿' if self._draft else '正式檔'}）：承諾清單 {len(rows)} 項（{side.name}）")
         for i, (k, x, s) in enumerate(rows, 1):
             print(f"  {i:>2}. [{k}] {x}　← {s}")
         used = sorted(self._explained)
         print("公版名詞：" + ("、".join(used) if used else "（沒用到）"))
         shots = [f"{s['kind']} {s['path'].name}" for s in self._screens]
         print("畫面：" + ("、".join(shots) if shots else "沒有（純文字）"))
-        if draft:
+        if self._draft:
             print("這是草稿。把上面的承諾清單逐項給使用者核准（GP1），再用 p.write(approved_by=\"誰 YYYY-MM-DD\") 出正式檔。")
-        print("檢查與預覽：node <skill>/scripts/proposal_check.mjs --html", f'"{out.name}"', "--png preview")
         return out

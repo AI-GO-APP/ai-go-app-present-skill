@@ -50,19 +50,45 @@ class ProposalTests(unittest.TestCase):
         return out.read_text(encoding="utf-8"), buf.getvalue()
 
     # ── 結構 ──
-    def test_four_chapters_and_default_reply(self):
+    def test_fixed_page_order(self):
         html, log = self.write(self.base())
-        self.assertEqual(re.findall(r'<section id="ch(\d)" class="ch">', html), ["1", "2", "3", "4"])
-        self.assertIn("這一頁不會自動送出任何資料", html)
-        self.assertIn("照這樣進行，傳給 小安", html)
-        data = json.loads(re.search(r'id="p-data">(.*?)</script>', html, re.S).group(1))
-        self.assertEqual([i["id"] for i in data["items"]], ["A1", "A2"])
-        self.assertTrue(data["draft"])
+        pages = re.findall(r'<section id="p(\d+)" class="slide ([^"]*)"', html)
+        self.assertEqual([int(n) for n, _ in pages], list(range(1, len(pages) + 1)))
+        self.assertEqual(pages[0][1], "cover-slide")
+        self.assertEqual(pages[1][1], "toc-slide")
+        self.assertEqual(pages[-1][1], "back-slide")
+        titles = [re.sub(r"<[^>]+>", "", t) for t in re.findall(r"<h2>(.*?)</h2>", html)]
+        self.assertEqual(titles, ["目錄", "每一張訂單都不會漏", "第一個月先看到的事", "先接單，再對帳", "想請您幫忙的，只有這幾件",
+                                  "名詞說明", "完整工作清單", "照這樣進行，回覆小安就好"])
+        self.assertIn("在 LINE 回覆小安：「照這樣進行」", html)
+        self.assertIn("例如「A2 要改」", html)
+        self.assertIn("slides 10", log)
         self.assertIn("承諾清單", log)
 
-    def test_no_external_resources(self):
+    def test_toc_groups_are_the_four_parts(self):
         html, _ = self.write(self.base())
-        self.assertNotRegex(html, r'<link|<script src|<iframe|src="http')
+        toc = html[html.index('class="slide toc-slide"'):html.index('id="p03"')]
+        self.assertEqual(re.findall(r'class="toc-h[^"]*"[^>]*>.*?<b>([^<]+)</b>', toc), ["您要的結果", "第一個月", "怎麼走", "確認與回覆"])
+
+    def test_latin_signer_gets_spaces(self):
+        p = pk.Proposal(client="展示商行", by="YIAN", meeting="2026-12-05", made="2026-12-06")
+        p.confirm(next_step="我會跟您約時間。")
+        self.assertEqual(p._confirm["title"], "照這樣進行，回覆 YIAN 就好")
+
+    def test_hand_arranged_pages_are_rejected(self):
+        p = self.base()
+        for fn in (p.slide, p.raw, p.cover, p.divider, p.back_cover, p.toc):
+            with self.assertRaisesRegex(pk.ProposalError, "頁序固定"):
+                fn("x")
+
+    def test_items_paginate_evenly(self):
+        p = self.base()
+        p.items([(f"A{i}", f"項目 {i}", "說明", "首月") for i in range(1, 11)])
+        html, _ = self.write(p)
+        self.assertIn("完整工作清單（1／2）", html)
+        self.assertIn("完整工作清單（2／2）", html)
+        tables = re.findall(r'<table class="t p-items">.*?</table>', html, re.S)
+        self.assertEqual([t.count("<tr>") - 1 for t in tables], [5, 5])
 
     def test_missing_section(self):
         p = pk.Proposal(client="展示商行", by="小安", meeting="2026-12-05", made="2026-12-06")
@@ -73,6 +99,13 @@ class ProposalTests(unittest.TestCase):
     def test_meeting_after_made(self):
         with self.assertRaisesRegex(pk.ProposalError, "會議日"):
             pk.Proposal(client="展示商行", by="小安", meeting="2026-12-08", made="2026-12-06")
+
+    def test_page_titles_are_short(self):
+        p = self.base()
+        with self.assertRaisesRegex(pk.ProposalError, "標題 ≤ 30 字"):
+            p.goal("很" * 31, outcomes=[("a", "b"), ("c", "d")])
+        with self.assertRaisesRegex(pk.ProposalError, "標題 ≤ 30 字"):
+            p.hero("長" * 31)
 
     # ── 明確時間 ──
     def test_item_needs_phase_from_roadmap(self):
@@ -143,13 +176,18 @@ class ProposalTests(unittest.TestCase):
 
     def test_draft_until_approved(self):
         p = self.base()
-        self.assertEqual(pk.proposal_filename("展示商行", p.made, draft=True), "AI GO 展示商行 業務提案 20261206 草稿.html")
-        self.assertEqual(pk.proposal_filename("展示/商行", p.made, app="訂單中心"), "AI GO 展示_商行 訂單中心 業務提案 20261206.html")
+        self.assertEqual(pk.proposal_filename("展示商行", p.made, draft=True), "AI GO 展示商行 業務提案 20261206 草稿.pdf")
+        self.assertEqual(pk.proposal_filename("展示/商行", p.made, ".html", app="訂單中心"), "AI GO 展示_商行 訂單中心 業務提案 20261206.html")
+        self.assertEqual(p.filename(), "AI GO 展示商行 業務提案 20261206 草稿.pdf")
         html, log = self.write(p)
-        self.assertIn('class="draft"', html)
+        self.assertIn('class="p-draft"', html)
+        self.assertIn("草稿・承諾清單尚未核准", html)
+        self.assertIn("<title>AI GO 展示商行 業務提案 20261206 草稿</title>", html)
         self.assertIn("這是草稿", log)
         html, log = self.write(p, approved_by="王小明 2026-12-06")
-        self.assertNotIn('class="draft"', html)
+        self.assertNotIn('class="p-draft"', html)
+        self.assertNotIn("草稿", html)
+        self.assertEqual(p.filename(), "AI GO 展示商行 業務提案 20261206.pdf")
         self.assertNotIn("這是草稿", log)
         side = (self.tmp / "out 承諾清單.md").read_text(encoding="utf-8")
         self.assertIn("核准：王小明 2026-12-06", side)
@@ -186,40 +224,44 @@ class ProposalTests(unittest.TestCase):
     # ── 公版名詞 ──
     def test_glossary_terms_auto_explained(self):
         html, log = self.write(self.base())
-        self.assertIn("名詞說明", html)
+        page = html[html.index("<h2>名詞說明</h2>"):html.index("<h2>完整工作清單</h2>")]
         for term in ("驗收條件", "現場評估", "試跑"):
-            self.assertIn(f"<dt>{term}</dt>", html)
-        self.assertIn(gl.define("驗收條件")[1], html)
-        self.assertNotIn("<dt>窗口</dt>", html)          # 「直接用」的詞不解釋
+            self.assertIn(f"<td><b>{term}</b></td>", page)
+        self.assertIn(gl.define("驗收條件")[1], page)
+        self.assertIn(gl.define("驗收條件")[2], page)
+        self.assertNotIn("<td><b>窗口</b></td>", page)          # 「直接用」的詞不解釋
 
     def test_term_placed_in_card_is_not_repeated(self):
         p = self.base()
         p.who([dict(title="專屬工程師（FDE）", term="FDE", points=["全程由他負責"])])
         html, _ = self.write(p)
         self.assertIn("FDE 是什麼？", html)
-        self.assertNotIn("<dt>FDE</dt>", html)
+        self.assertNotIn("<td><b>FDE</b></td>", html)
         with self.assertRaisesRegex(KeyError, "公版名詞表沒有「XYZ」"):
-            p.term("XYZ")
+            p.explain("XYZ")
 
     # ── 畫面 ──
-    def test_screens_are_embedded_and_labeled(self):
+    def test_screens_get_their_own_pages_and_labels(self):
         p = self.base()
         p.first("第一個月先看到的事",
                 feels=[dict(when="第 2 週", title="預訂變成訂單", text="不用再抄", screen=p.mock(self.tmp / "a.png", "預訂單")),
                        dict(when="第 3 週", title="生產單", text="整理好", screen=p.demo(self.tmp / "a.png", "生產單"))],
                 weeks=[("第 1 週", "寫下驗收條件"), ("第 4 週", "同仁試跑")])
         html, log = self.write(p)
-        self.assertEqual(len(re.findall(r'<img src="data:image/', html)), 2)
-        self.assertIn('<span class="tag">示意畫面</span>', html)
-        self.assertIn('<span class="tag">示範畫面</span>', html)
-        self.assertIn("標「示意畫面」的圖：" + gl.define("示意畫面")[1], html)
+        self.assertEqual(re.findall(r'<img src="([^"]+)"', html), ["a.png", "a.png"])     # 相對路徑，render.mjs 轉 PDF 時內嵌
+        self.assertIn('<div class="bar"><i></i><i></i><i></i><span>示意畫面</span></div>', html)
+        self.assertIn('<div class="bar"><i></i><i></i><i></i><span>示範畫面</span></div>', html)
+        self.assertIn("示意畫面：" + gl.define("示意畫面")[1], html)
         self.assertIn('alt="示意畫面：預訂單"', html)
+        self.assertIn('<div class="kicker">第一個月 · 第 2 週</div><h2>預訂變成訂單</h2>', html)
+        self.assertIn("slides 12", log)
         with self.assertRaisesRegex(pk.ProposalError, "找不到畫面檔"):
             p.mock(self.tmp / "none.png", "x")
 
     def test_text_only_proposal(self):
         html, log = self.write(self.base())
         self.assertNotIn("<figure", html)
+        self.assertNotIn("<img", html)
         self.assertIn("畫面：沒有（純文字）", log)
 
 
