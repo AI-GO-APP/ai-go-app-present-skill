@@ -2,7 +2,7 @@
 
 Phase 0 選用途之後，七個階段，四道關卡（G1～G4）。關卡沒過不要往下走。
 只選了進度報告就不走這裡，改看 `progress-report.md`；測試指引照 `test-guide.md` 的 TG0～TG6（截圖照這裡的 P4、輸出照 P6／P7）；
-業務提案照 `proposal.md` 的 PP0～PP5（不需要 app；要用 demo app 的截圖時才照這裡的 P4）。
+業務提案照 `proposal.md` 的 PP0～PP5（另一份 16:9 簡報、不需要 app；輸出照這裡的 P6／P7，要用 demo app 的截圖時才照 P4）。
 選了整合測試：測試本身照 `integration-test.md` 的 IT0～IT7 做（有自己的 GT1 計畫核准、GT2 判讀），報告頁由 `d.itest()` 產生，
 和其他 PDF 用途合成一份時共用這裡的 P6（G4 逐頁目視）與 P7（交付）。
 
