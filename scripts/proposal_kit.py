@@ -16,6 +16,8 @@
     p.roadmap(title=…, total="約 4–6 個月", basis="現場評估後確認各階段細節", source="12/5 會議",
               phases=[("第一步", "現場評估", "…"), ("首月", "…", "…"), …])           # 怎麼走（必填）
     p.plan(fit="地端安裝版＋AI 仍用線上", why="您提到資料要留在店裡的主機…")        # 適合的方案（預設要放；不放寫 skip=原因）
+    p.impact(total="42–81", unit="小時／每月", rows=[("更新交期", "每天 2 小時", "15 分鐘")],
+             basis="預估，以實際使用後的數字確認", source="12/5 會議")          # 省多少（選配；放在概要頁）
     p.who(cards=[dict(title="專屬工程師", term="FDE", points=[…]), …])   # 誰來幫您（選配）
     p.asks([("指定一位窗口", "平常由他和我們對接"), …])                  # 想請您幫忙的（必填）
     p.items([("A1", 標題, 說明, "首月"), …])                            # 完整工作清單（必填；每項掛一個階段）
@@ -24,7 +26,7 @@
     p.commit("30 分鐘內有人回覆", source="公版：技術支援條款")           # 承諾清單：文字裡的每個時間／數字／保障
     p.write()                         # 草稿；承諾清單經使用者核准後 p.write(approved_by="王小明 2026-12-06")
 
-頁序固定（寫的順序不影響）：封面 → 目錄 → 您要的結果 → 第一個月（總覽＋每張畫面一頁）→ 怎麼走 → 適合的方案（建議＋方案比較）
+頁序固定（寫的順序不影響）：封面 → 概要（一頁看完）→ 目錄 → 您要的結果 → 第一個月（總覽＋每張畫面一頁）→ 怎麼走 → 適合的方案（建議＋方案比較）
 → 誰來幫您 → 想請您幫忙的
 → 名詞說明 → 完整工作清單 → 確認與回覆 → 封底。
 
@@ -51,7 +53,8 @@ from progress import BANNED, BANNED_OK  # noqa: E402
 DEMO, MOCK = "示範畫面", "示意畫面"
 P_GOAL, P_FIRST, P_ROAD, P_CONFIRM = "您要的結果", "第一個月", "怎麼走", "確認與回覆"
 HYPE = ("強大", "無縫", "大幅提升", "顛覆", "賦能", "業界領先", "領先業界", "完美", "革命性", "一站式", "最先進")
-OUTCOMES, FEELS, WEEKS, PHASES, WHO = (2, 5), (1, 4), (2, 5), (2, 5), (1, 4)
+OUTCOMES, FEELS, WEEKS, PHASES, WHO, IMPACT_ROWS = (2, 5), (1, 4), (2, 5), (2, 5), (1, 4), (1, 4)
+SHORT_MAX = 44          # 概要頁每件事底下那一句的長度上限
 ITEMS_MAX, ITEMS_PER_PAGE, ASKS_MAX, QUESTIONS_MAX, OPTIONS, TERMS_PER_PAGE = 20, 8, 4, 3, (2, 4), 6
 HERO_MAX, TITLE_MAX, ITEM_TITLE_MAX = 30, 30, 26
 _BAD = set('<>:"/\\|?*')
@@ -107,6 +110,7 @@ class Proposal(Deck):
         self._hero = self._goal = self._first = self._road = self._who = self._asks = self._confirm = None
         self._items, self._questions, self._commits = [], [], []
         self._prose, self._explained, self._screens, self._draft = [], set(), [], True
+        self._impact, self._lintonly = None, []
 
     @staticmethod
     def _check_purposes(purposes):
@@ -221,13 +225,17 @@ class Proposal(Deck):
 
     def first(self, title, feels, weeks, lead="", also=None):
         """第一個月（必填）：客戶最先感受到的幾件事＋首月逐週怎麼走。有畫面的事另外各一頁。
-        feels＝[dict(when, title, text, screen=None, limit="")] 1～4 個：when＝哪一週看得到（必填）；
+        feels＝[dict(when, title, text, screen=None, limit="", short="")] 1～4 個：when＝哪一週看得到（必填）；
+          short＝第 2 頁概要用的那一句（少掉什麼麻煩，≤ 44 字；省略＝用 text 的第一句）；
           screen＝p.demo(…)／p.mock(…)／不放；limit＝「這不是什麼」（例：時間是估算，不是定位），有就寫。
         weeks＝[(第幾週, 做什麼)] 2～5 列，寫到週；also＝dict(title, text, screen)：多一頁補充畫面（例：手機上也看得到）。"""
         self._need("first()", title=title)
         self._short("first()", title)
         feels = [dict(f) for f in feels]
         self._count("first()", feels, FEELS, "感受")
+        for i, f in enumerate(feels, 1):
+            if len(self._plain(f.get("short"))) > SHORT_MAX:
+                raise ProposalError(f"first() 第 {i} 件事的 short ≤ {SHORT_MAX} 字（概要頁用的那一句）")
         for i, f in enumerate(feels, 1):
             for k in ("when", "title", "text"):
                 if not self._plain(f.get(k)):
@@ -351,6 +359,20 @@ class Proposal(Deck):
         self._short("confirm()", title)
         self._confirm = dict(next_step=next_step, title=title, text=text)
 
+    def impact(self, total, unit, rows, basis, source, title="省多少"):
+        """省多少（選配）：量化的好處，放在第 2 頁概要的深色數字列。**會議裡談過、講得出來源的數字才放**，沒有就不要呼叫。
+        total＝總數（例："42–81"）；unit＝單位（例："小時／每月"）；rows＝[(哪件事, 現在, 之後)] 1～4 列；
+        basis＝這個數字怎麼來、準不準（必填，例：預估，以實際使用後的數字確認）；source＝來源，進承諾清單。
+        這裡的數字自動列進承諾清單，不用另外 p.commit()。"""
+        self._need("impact()", total=total, unit=unit, source=source)
+        if not self._plain(basis):
+            raise ProposalError("impact() 要寫 basis：數字是預估還是實測、什麼時候確認；只放數字客戶會當成保證")
+        rows = [tuple(r) for r in rows]
+        self._count("impact()", rows, IMPACT_ROWS, "對比")
+        if any(len(r) != 3 or not all(self._plain(x) for x in r) for r in rows):
+            raise ProposalError("impact() 的 rows 每列要是 (哪件事, 現在, 之後)")
+        self._impact = dict(total=total, unit=unit, rows=rows, basis=basis, source=source, title=title)
+
     def commit(self, phrase, source):
         """承諾清單：文字裡出現的每個時間、日期、金額、保障、頻率，都登記「原文片語＋來源」。
         phrase 要和文件裡的字一模一樣（含數字與單位）；source＝會議紀錄、公司條款或使用者確認（例：「12/5 會議，老闆同意」）。"""
@@ -386,7 +408,7 @@ class Proposal(Deck):
 
     def _lint(self):
         issues = []
-        text = "\n".join(t for _, t in self._prose)
+        text = "\n".join([t for _, t in self._prose] + self._lintonly)
         bare = _QUOTE.sub("", text)
         for w in self.allow:
             bare = bare.replace(w, "")
@@ -423,6 +445,11 @@ class Proposal(Deck):
         """→ [(類型, 內容, 來源)]：承諾清單（時程＋文字裡登記的）。GP1 拿這份給使用者核准。"""
         src = self._plain(self._road["source"])
         rows = [("時程", x, src) for x in self._schedule()]
+        im = self._impact
+        if im:
+            isrc = self._plain(im["source"])
+            rows.append(("成效", f"{self._plain(im['total'])} {self._plain(im['unit'])}（{self._plain(im['basis'])}）", isrc))
+            rows += [("成效", f"{self._plain(a)}：{self._plain(b)} → {self._plain(c)}", isrc) for a, b, c in im["rows"]]
         pl, P = self._plan, self.plans
         if pl and not pl.get("skip"):
             psrc = f"公版方案表 {P['version']}（references/plans.md）"
@@ -469,7 +496,7 @@ class Proposal(Deck):
         stray = [f"{i}「{self._plain(w)}」" for i, _, _, w in self._items if self._plain(w) not in phases]
         if stray:
             raise ProposalError(f"工作項目的階段要是 roadmap() 的階段名（{'／'.join(phases)}）：{'、'.join(stray)}")
-        self.slides, self._prose, self._explained, t = [], [], set(), self._t
+        self.slides, self._prose, self._explained, self._lintonly, t = [], [], set(), [], self._t
         g, f, r, c = self._goal, self._first, self._road, self._confirm
         via, by = escape(self.reply_via), escape(self.by)
         met = f"{self.meeting.year}/{self.meeting.month}/{self.meeting.day}"
@@ -487,6 +514,41 @@ class Proposal(Deck):
 <p class="cv-sub">{t(self._hero["lead"], "封面導言")}</p>
 <div class="cv-date"><span>製作日</span><b>{self.made:%Y.%m.%d}</b>{stamp}</div>
 <div class="cv-meta">{m}</div></div><div class="cv-r"><ol class="p-how">{how}</ol></div></div>""", cls="cover-slide")
+
+        # 概要（第 2 頁，一頁看完）：最先感受到的事 → 省多少（選配）→ 怎麼走＋方案 → 下一步。目錄接在後面
+        pl = self._plan
+        cards = ""
+        for i, x in enumerate(f["feels"], 1):
+            short = self._plain(x.get("short"))
+            if not short:                       # 沒寫就用說明的第一句（太長就不放）
+                head = self._plain(x["text"]).split("。")[0]
+                short = head + "。" if len(head) < SHORT_MAX else ""
+            line = t(x["short"], "概要一句") if self._plain(x.get("short")) else escape(short)
+            cards += (f'<div class="p-sum-card"><span class="n">{i}</span><b>{escape(self._plain(x["title"]))}</b>'
+                      + (f'<span class="s">{line}</span>' if line else "")
+                      + self.chip(escape(self._plain(x["when"])) + " 看得到", "info") + "</div>")
+        im = self._impact
+        bar = ""
+        if im:
+            self._lintonly += [self._plain(v) for v in (im["title"], im["basis"], *[c for r in im["rows"] for c in r])]
+            lis = "".join(f"<li>{escape(self._plain(a))}：{escape(self._plain(b))} → <b>{escape(self._plain(c))}</b></li>"
+                          for a, b, c in im["rows"])
+            bar = (f'<div class="p-impact"><div class="tot"><span>{escape(self._plain(im["title"]))}</span>'
+                   f'<b>{escape(self._plain(im["total"]))}</b><span>{escape(self._plain(im["unit"]))}</span></div>'
+                   f'<div><ul>{lis}</ul><small>{escape(self._plain(im["basis"]))}</small></div></div>')
+        path = "".join(f'<li><b>{escape(self._plain(a))}</b>{escape(self._plain(b))}</li>' for a, b, _ in r["phases"])
+        fit = "" if pl.get("skip") else self.plans["names"][_pl.index(pl["fit"], self.plans)]
+        meta = (f'<span>整體{escape(self._plain(r["total"]))}（{escape(self._plain(r["basis"]))}）</span>'
+                + (f"<span>建議方案：<b>{escape(fit)}</b></span>" if fit else ""))
+        who = escape(self._to()).rstrip()
+        nxt = (f'<div class="p-sum-next"><b>下一步</b>覺得可以，在 {via} 回覆{who}「照這樣進行」。'
+               f'{escape(self._plain(c["next_step"]))}</div>')
+        Deck.raw(self, f"""<header><div class="kicker">概要 · 一頁看完</div><h2>{t(self._hero["title"], hl=True)}</h2>
+<p class="lede">{escape(self._plain(g["lead"]))}</p></header>
+<div class="content"><div class="p-sum-cards" style="grid-template-columns:repeat({max(len(f["feels"]), 2)},1fr)">{cards}</div>{bar}
+<div class="p-sum-path"><div class="lb">怎麼走</div><ol>{path}</ol></div><div class="p-sum-meta">{meta}</div>{nxt}</div>""",
+                 part="概要", cls="p-summary")
+        Deck.toc(self, lede="點標題可直接跳到該頁。")
 
         # 您要的結果
         n = len(g["outcomes"])

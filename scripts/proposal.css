@@ -135,3 +135,30 @@ table.t.p-plans th.fit { border-top: 3px solid var(--blue); color: var(--blue-de
 table.t.p-plans .alt { background: var(--bg-soft-2); }
 table.t.p-plans .chip { font-size: 12px; padding: 1px 8px; margin-left: 2px; }
 
+/* 概要（第 2 頁，一頁看完）：最先感受到的事 → 省多少（選配）→ 怎麼走＋建議方案 → 下一步 */
+.p-summary h2 .hl { color: var(--blue); }
+.p-sum-cards { display: grid; gap: 16px; flex: 1 1 auto; max-height: 250px; }
+.p-sum-card { display: flex; flex-direction: column; gap: 8px; padding: 20px 22px; border: 1px solid var(--card-line); border-radius: 8px; background: #fff; }
+.p-sum-card .n { width: 28px; height: 28px; border-radius: 8px; background: var(--blue); color: #fff; font-size: 14px; font-weight: 700; display: grid; place-items: center;
+  font-feature-settings: "tnum"; }
+.p-sum-card b { font-size: 22px; line-height: 1.35; }
+.p-sum-card .s { font-size: 15.5px; line-height: 1.55; color: var(--ink-2); }
+.p-sum-card .chip { align-self: flex-start; margin-top: auto; font-size: 14px; padding: 3px 12px; }
+.p-impact { flex: none; display: flex; align-items: center; gap: 40px; padding: 20px 32px; border-radius: 8px; background: var(--bg-dark); color: #fff; }
+.p-impact .tot { flex: none; }
+.p-impact .tot b { display: block; font-size: 56px; line-height: 1.05; color: var(--cyan); letter-spacing: -.02em; font-feature-settings: "tnum"; }
+.p-impact .tot span { display: block; font-size: 15px; font-weight: 700; color: var(--on-dark-2); }
+.p-impact .tot b + span { font-size: 17px; color: #fff; margin-top: 4px; }
+.p-impact ul { list-style: none; margin: 0; padding: 0; font-size: 18px; line-height: 1.7; color: var(--on-dark-2); }
+.p-impact li b { color: #fff; }
+.p-impact small { display: block; margin-top: 6px; font-size: 13.5px; color: var(--on-dark-2); }
+.p-sum-path { flex: none; display: flex; align-items: stretch; gap: 14px; }
+.p-sum-path .lb { flex: none; display: flex; align-items: center; font-size: 17px; font-weight: 700; }
+.p-sum-path ol { flex: 1; display: flex; gap: 10px; list-style: none; margin: 0; padding: 0; }
+.p-sum-path li { flex: 1; min-width: 0; padding: 10px 16px 12px; background: var(--bg-soft-2); border-top: 3px solid var(--blue); border-radius: 0 0 8px 8px; font-size: 16px; line-height: 1.45; }
+.p-sum-path li b { display: block; font-size: 13.5px; color: var(--blue); }
+.p-sum-meta { flex: none; display: flex; flex-wrap: wrap; gap: 4px 32px; font-size: 15px; color: var(--ink-2); }
+.p-sum-meta b { color: var(--ink); }
+.p-sum-next { flex: none; padding: 14px 22px; border-radius: 8px; background: var(--tint); font-size: 17px; line-height: 1.6; color: var(--ink); }
+.p-sum-next b { color: var(--blue-deep); margin-right: 14px; }
+

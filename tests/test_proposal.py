@@ -57,20 +57,21 @@ class ProposalTests(unittest.TestCase):
         pages = re.findall(r'<section id="p(\d+)" class="slide ([^"]*)"', html)
         self.assertEqual([int(n) for n, _ in pages], list(range(1, len(pages) + 1)))
         self.assertEqual(pages[0][1], "cover-slide")
-        self.assertEqual(pages[1][1], "toc-slide")
+        self.assertEqual(pages[1][1], "p-summary")          # 第 2 頁是概要，目錄接在後面
+        self.assertEqual(pages[2][1], "toc-slide")
         self.assertEqual(pages[-1][1], "back-slide")
         titles = [re.sub(r"<[^>]+>", "", t) for t in re.findall(r"<h2>(.*?)</h2>", html)]
-        self.assertEqual(titles, ["目錄", "每一張訂單都不會漏", "第一個月先看到的事", "先接單，再對帳", "建議用「線上版」",
+        self.assertEqual(titles, ["訂單都在同一個地方", "目錄", "每一張訂單都不會漏", "第一個月先看到的事", "先接單，再對帳", "建議用「線上版」",
                                   "AI GO 不只有線上版：5 種方案", "想請您幫忙的，只有這幾件",
                                   "名詞說明", "完整工作清單", "照這樣進行，回覆小安就好"])
         self.assertIn("在 LINE 回覆小安：「照這樣進行」", html)
         self.assertIn("例如「A2 要改」", html)
-        self.assertIn("slides 12", log)
+        self.assertIn("slides 13", log)
         self.assertIn("承諾清單", log)
 
     def test_toc_groups_are_the_four_parts(self):
         html, _ = self.write(self.base())
-        toc = html[html.index('class="slide toc-slide"'):html.index('id="p03"')]
+        toc = html[html.index('class="slide toc-slide"'):html.index('id="p04"')]
         self.assertEqual(re.findall(r'class="toc-h[^"]*"[^>]*>.*?<b>([^<]+)</b>', toc), ["您要的結果", "第一個月", "怎麼走", "確認與回覆"])
 
     def test_latin_signer_gets_spaces(self):
@@ -109,6 +110,68 @@ class ProposalTests(unittest.TestCase):
             p.goal("很" * 31, outcomes=[("a", "b"), ("c", "d")])
         with self.assertRaisesRegex(pk.ProposalError, "標題 ≤ 30 字"):
             p.hero("長" * 31)
+
+    # ── 概要（第 2 頁）──
+    def summary(self, html):
+        return html[html.index('class="slide p-summary"'):html.index('id="p03"')]
+
+    def test_summary_page_pulls_from_the_rest(self):
+        html, _ = self.write(self.base())
+        page = self.summary(html)
+        toc = html[html.index('class="slide toc-slide"'):html.index('id="p04"')]
+        self.assertNotIn("概要", toc)                                          # 概要頁不列進目錄
+        self.assertIn('<div class="kicker">概要 · 一頁看完</div>', page)
+        self.assertIn('<span class="hl">同一個地方</span>', page)                 # 封面那句話
+        self.assertIn("<b>預訂變成訂單</b>", page)                               # 最先感受到的事
+        self.assertIn('<span class="s">不用再抄。</span>', page)                  # 沒寫 short → 說明的第一句
+        self.assertIn('<span class="chip info">第 2–3 週 看得到</span>', page)    # 哪一週
+        self.assertIn("<li><b>首月</b>接單</li>", page)                          # 怎麼走
+        self.assertIn("整體約 3–4 個月（現場評估後確認）", page)
+        self.assertIn("建議方案：<b>線上版</b>", page)
+        self.assertIn("<b>下一步</b>覺得可以，在 LINE 回覆小安「照這樣進行」。我會跟您約現場評估的時間。", page)
+        self.assertNotIn("p-impact", page)                                      # 沒有數字就不放數字列
+
+    def test_summary_short_line(self):
+        p = self.base()
+        p.first("第一個月先看到的事", feels=[dict(when="第 2 週", title="預訂變成訂單", text="說明" * 30 + "。第二句。", short="不用再抄到訂單本")],
+                weeks=[("第 1 週", "寫下驗收條件"), ("第 4 週", "同仁試跑")])
+        self.assertIn('<span class="s">不用再抄到訂單本</span>', self.summary(self.write(p)[0]))
+        p.first("第一個月先看到的事", feels=[dict(when="第 2 週", title="預訂變成訂單", text="說明" * 30 + "。")],
+                weeks=[("第 1 週", "寫下驗收條件"), ("第 4 週", "同仁試跑")])
+        self.assertNotIn('class="s"', self.summary(self.write(p)[0]))           # 第一句太長就不放，不截斷
+        with self.assertRaisesRegex(pk.ProposalError, "short ≤ 44 字"):
+            p.first("標題", feels=[dict(when="第 2 週", title="a", text="b", short="長" * 45)], weeks=[("第 1 週", "x"), ("第 2 週", "y")])
+
+    def test_summary_without_plan_page(self):
+        p = self.base()
+        p.plan(skip="客戶已經簽線上版")
+        self.assertNotIn("建議方案", self.summary(self.write(p)[0]))
+
+    def test_impact_bar_is_optional_and_sourced(self):
+        p = self.base()
+        p.impact(total="42–81", unit="小時／每月", rows=[("更新交期", "每天 2 小時", "15 分鐘"), ("查圖面", "一家家登入", "看通知就好")],
+                 basis="預估，以實際使用後的數字確認", source="12/5 會議")
+        html, log = self.write(p)                     # 這裡的時間不用另外 commit
+        page = self.summary(html)
+        self.assertIn("<b>42–81</b><span>小時／每月</span>", page)
+        self.assertIn("<li>更新交期：每天 2 小時 → <b>15 分鐘</b></li>", page)
+        self.assertIn("<small>預估，以實際使用後的數字確認</small>", page)
+        rows = p.commitments()
+        self.assertIn(("成效", "42–81 小時／每月（預估，以實際使用後的數字確認）", "12/5 會議"), rows)
+        self.assertIn(("成效", "更新交期：每天 2 小時 → 15 分鐘", "12/5 會議"), rows)
+        self.assertIn("[成效] 42–81 小時／每月", log)
+
+    def test_impact_validation_and_lint(self):
+        p = self.base()
+        with self.assertRaisesRegex(pk.ProposalError, "要寫 basis"):
+            p.impact(total="40", unit="小時", rows=[("a", "b", "c")], basis="", source="會議")
+        with self.assertRaisesRegex(pk.ProposalError, "要寫 source"):
+            p.impact(total="40", unit="小時", rows=[("a", "b", "c")], basis="預估", source="")
+        with self.assertRaisesRegex(pk.ProposalError, r"rows 每列要是 \(哪件事, 現在, 之後\)"):
+            p.impact(total="40", unit="小時", rows=[("a", "b")], basis="預估", source="會議")
+        p.impact(total="40", unit="小時", rows=[("對帳", "半天", "大幅提升")], basis="預估", source="會議")
+        with self.assertRaisesRegex(pk.ProposalError, "推銷語「大幅提升」"):
+            p.write(out=self.tmp / "x.html")
 
     # ── 適合的方案（預設要放）──
     def test_plan_is_required_by_default(self):
@@ -314,7 +377,7 @@ class ProposalTests(unittest.TestCase):
         self.assertIn("示意畫面：" + gl.define("示意畫面")[1], html)
         self.assertIn('alt="示意畫面：預訂單"', html)
         self.assertIn('<div class="kicker">第一個月 · 第 2 週</div><h2>預訂變成訂單</h2>', html)
-        self.assertIn("slides 14", log)
+        self.assertIn("slides 15", log)
         with self.assertRaisesRegex(pk.ProposalError, "找不到畫面檔"):
             p.mock(self.tmp / "none.png", "x")
 
