@@ -271,6 +271,8 @@ python <skill>/scripts/progress.py progress.json [--ui disc/ui.json] [--out "AI 
     示意畫面只畫工作清單裡有的功能、只放編的資料。**預設要放適合的方案**（AI GO 不只有線上版）：`p.plan(fit=…, why=…)`，
     方案的條件與成本只讀公版方案表（references/plans.md），不確定客戶的資安政策或設備就先問，不自己猜。
     **第 2 頁是概要**（一頁看完，自動從內容組出來；省多少的數字 `p.impact()` 有來源才放）。
+    **算給您看**（選配，`p.savings()`）照 AI GO Sales Demo「算算能省多少」的算式，**依使用者給的情境估算**：先不用數字列以前和之後，
+    再估時間和錢；客戶講過的數字用 `said()`，沒講的依情境推估範圍用 `guess(低, 高, why=…)`，簡報上每格標來源，推不出來的不放。
     AI GO 本身的價格留給報價單。16:9 簡報 PDF、頁序固定；**不自動傳給客戶**
     （references/proposal.md）。
 
@@ -292,9 +294,10 @@ python <skill>/scripts/progress.py progress.json [--ui disc/ui.json] [--out "AI 
 | `scripts/record.mjs` ＋ `motion.mjs` | 操作影片錄影（網頁）：照 `video.plan.mjs` 操作，假游標（沿貝茲弧線移動）＋點擊圈＋逐字輸入，Chrome screencast 錄 1920×1080（功能展示用 `--dsf 1.8` 錄 2880×1620），記下每一步字幕的時間；租戶名與 App 名自動帶入 |
 | `scripts/record_desktop.py` | 操作影片錄影（桌面，退路）：ffmpeg 錄視窗／螢幕／區域，`say`／`did`／`chapter` 記字幕（Windows） |
 | `scripts/video_post.py` ＋ `video_zoom.py` | 影片後製：快轉靜止與載入、每步前凍結到字幕讀完、片頭／章節／片尾字卡、燒入字幕與點擊圈、MP4 章節、SRT、成片總表；檔名規則。功能展示另外加鏡頭：每一步推近、做完拉回、同一區連續操作就橫移（`--zoom`、`--zoom-scale`） |
-| `scripts/proposal_kit.py` ＋ `proposal.css` | 業務提案（16:9 簡報，另一份）：`Proposal` 沿用 `Deck` 的母版與元件，頁序固定（封面 → 概要 → 目錄 → 您要的結果 → 第一個月＋每張畫面一頁 → 怎麼走 → 適合的方案（建議＋比較）→ 誰來幫您 → 想請您幫忙的 → 名詞說明 → 完整工作清單 → 確認與回覆 → 封底）；缺必填、工作沒掛階段、承諾沒來源、內部講法與推銷語、密鑰會擋；公版名詞自動附解釋；沒核准只出草稿（每頁有草稿標記） |
+| `scripts/proposal_kit.py` ＋ `proposal.css` | 業務提案（16:9 簡報，另一份）：`Proposal` 沿用 `Deck` 的母版與元件，頁序固定（封面 → 概要 → 目錄 → 您要的結果 → 第一個月＋每張畫面一頁 → 算給您看（選配）→ 怎麼走 → 適合的方案（建議＋比較）→ 誰來幫您 → 想請您幫忙的 → 名詞說明 → 完整工作清單 → 確認與回覆 → 封底）；缺必填、工作沒掛階段、承諾沒來源、內部講法與推銷語、密鑰會擋；公版名詞自動附解釋；沒核准只出草稿（每頁有草稿標記） |
 | `scripts/plans.py` | AI GO 方案表（`references/plans.md`）的讀取與查詢：`python plans.py`、`python plans.py "線上版"` |
 | `scripts/glossary.py` | 公版名詞表（`references/glossary.md`）的讀取與查詢：`python glossary.py FDE`、`--scan 草稿.txt` |
+| `scripts/savings.py` | 「算給您看」的試算：算式、常數、公版假設同 AI GO Sales Demo 的 `SavingsCalculator.tsx`；`said()`／`guess()` 標每格數字的來源，範圍一路算到結果，有價格才算回本門檻 |
 | `scripts/mock_shot.mjs` ＋ `mock.css` | 示意畫面：依客戶情景寫的 HTML 片段 → PNG（積木樣式、右下角押「示意畫面」），給還沒有 app 的業務提案用 |
 | `scripts/chrome.mjs` | 不需要登入的腳本共用的 Chrome 啟動（示意畫面轉圖） |
 | `scripts/progress.py` | 進度報告：組訊息（一週一則，對方有 AI 時上下兩段，可附圖）＋用語與安全檢查（標準函式庫） |

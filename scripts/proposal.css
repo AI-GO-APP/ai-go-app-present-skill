@@ -162,3 +162,40 @@ table.t.p-plans .chip { font-size: 12px; padding: 1px 8px; margin-left: 2px; }
 .p-sum-next { flex: none; padding: 14px 22px; border-radius: 8px; background: var(--tint); font-size: 17px; line-height: 1.6; color: var(--ink); }
 .p-sum-next b { color: var(--blue-deep); margin-right: 14px; }
 
+
+/* 算給您看（選配）：① 會差在哪（不用數字：題目｜以前｜之後）② 照情況估（左：每格數字與來源；右：結果＋回本門檻） */
+.p-pains { display: flex; flex-direction: column; gap: 14px; flex: 1 1 auto; max-height: 560px; }
+.p-pain { flex: 1 1 0; display: grid; grid-template-columns: 1.15fr 1fr 1.15fr; gap: 0; border: 1px solid var(--card-line); border-radius: 8px; background: #fff; overflow: hidden; max-height: 150px; }
+.p-pain > div { padding: 18px 24px; font-size: 18px; line-height: 1.55; display: flex; flex-direction: column; justify-content: center; }
+.p-pain .q { flex-direction: row; align-items: center; gap: 16px; }
+.p-pain .q .n { flex: none; width: 32px; height: 32px; border-radius: 8px; background: var(--blue); color: #fff; font-size: 16px; font-weight: 700; display: grid; place-items: center; }
+.p-pain .q b { display: block; font-size: 21px; line-height: 1.4; }
+.p-pain .q .chip { margin-top: 8px; font-size: 14.5px; padding: 3px 12px; }
+.p-pain .was { background: var(--bg-soft-2); color: var(--ink-2); }
+.p-pain .now { background: var(--tint); color: var(--ink); font-weight: 700; }
+.p-pain .was span, .p-pain .now span { font-size: 13px; font-weight: 700; letter-spacing: .14em; color: var(--ink-3); margin-bottom: 4px; }
+.p-pain .now span { color: var(--blue-deep); }
+table.t.p-inputs th { font-size: 13px; }
+table.t.p-inputs td { padding: 10px 14px 10px 0; font-size: 17px; line-height: 1.45; }
+table.t.p-inputs td:nth-child(2) { font-size: 20px; font-weight: 700; font-feature-settings: "tnum"; white-space: nowrap; }
+table.t.p-inputs small { font-size: 14px; font-weight: 400; color: var(--ink-2); }
+table.t.p-inputs .chip { font-size: 13px; padding: 2px 10px; }
+.p-est-side { flex: none; width: 500px; display: flex; flex-direction: column; gap: 14px; }
+.p-est { padding: 24px 28px; border-radius: 8px; background: var(--bg-dark); color: #fff; }
+.p-est .tot b { display: block; font-size: 42px; line-height: 1.1; color: var(--cyan); letter-spacing: -.01em; font-feature-settings: "tnum"; }
+.p-est .tot span { display: block; margin-top: 6px; font-size: 15px; color: var(--on-dark-2); }
+.p-est .st { display: grid; grid-template-columns: 1fr 1fr; gap: 12px 20px; }
+.p-est .tot + .st { margin-top: 18px; padding-top: 16px; border-top: 1px solid var(--line-dark); }
+.p-est .st b { display: block; font-size: 19px; font-feature-settings: "tnum"; }
+.p-est .st span { display: block; font-size: 13.5px; color: var(--on-dark-2); }
+.p-even { padding: 18px 24px; border: 1px solid var(--card-line); border-radius: 8px; background: #fff; }
+.p-even .k { font-size: 13px; font-weight: 700; letter-spacing: .14em; color: var(--blue); }
+.p-even p { margin: 6px 0 0; font-size: 17px; line-height: 1.5; }
+.p-even small { font-size: 13.5px; color: var(--ink-3); }
+.p-even ul { list-style: none; margin: 8px 0 0; padding: 0; font-size: 17px; line-height: 1.5; }
+.p-even li { padding: 6px 0; border-top: 1px solid var(--line-light); }
+.p-even li b { font-size: 20px; color: var(--blue-deep); }
+.p-even li small { display: block; }
+.p-even .cv { margin-top: 8px; }
+.p-even .cv .chip { font-size: 14px; }
+.p-est-note { flex: none; font-size: 12.5px; line-height: 1.5; color: var(--ink-3); }

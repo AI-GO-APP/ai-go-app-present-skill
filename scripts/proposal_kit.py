@@ -18,6 +18,9 @@
     p.plan(fit="地端安裝版＋AI 仍用線上", why="您提到資料要留在店裡的主機…")        # 適合的方案（預設要放；不放寫 skip=原因）
     p.impact(total="42–81", unit="小時／每月", rows=[("更新交期", "每天 2 小時", "15 分鐘")],
              basis="預估，以實際使用後的數字確認", source="12/5 會議")          # 省多少（選配；放在概要頁）
+    p.savings(scene="三位同仁處理訂單，旺季一天三四十張…", source="12/5 會議＋依情境推估",    # 算給您看（選配）
+              pains=[dict(q="同一張單要打幾次？", answer="三次以上", before="…", after="…")],     # 不用數字
+              inputs=dict(orders=said(30, 40), minutes=guess(8, 12, why="同類客戶一張約十分鐘")))  # 依情境估，每格標來源
     p.who(cards=[dict(title="專屬工程師", term="FDE", points=[…]), …])   # 誰來幫您（選配）
     p.asks([("指定一位窗口", "平常由他和我們對接"), …])                  # 想請您幫忙的（必填）
     p.items([("A1", 標題, 說明, "首月"), …])                            # 完整工作清單（必填；每項掛一個階段）
@@ -26,7 +29,7 @@
     p.commit("30 分鐘內有人回覆", source="公版：技術支援條款")           # 承諾清單：文字裡的每個時間／數字／保障
     p.write()                         # 草稿；承諾清單經使用者核准後 p.write(approved_by="王小明 2026-12-06")
 
-頁序固定（寫的順序不影響）：封面 → 概要（一頁看完）→ 目錄 → 您要的結果 → 第一個月（總覽＋每張畫面一頁）→ 怎麼走 → 適合的方案（建議＋方案比較）
+頁序固定（寫的順序不影響）：封面 → 概要（一頁看完）→ 目錄 → 您要的結果 → 第一個月（總覽＋每張畫面一頁）→ 算給您看（選配）→ 怎麼走 → 適合的方案（建議＋方案比較）
 → 誰來幫您 → 想請您幫忙的
 → 名詞說明 → 完整工作清單 → 確認與回覆 → 封底。
 
@@ -47,11 +50,14 @@ if str(HERE) not in sys.path:
     sys.path.insert(0, str(HERE))
 import glossary as _gl  # noqa: E402
 import plans as _pl  # noqa: E402
+import savings as _sv  # noqa: E402
 from deck_kit import LOGO, PROPOSAL, Deck  # noqa: E402
 from progress import BANNED, BANNED_OK  # noqa: E402
+from savings import guess, said  # noqa: E402,F401  （內容檔用：from proposal_kit import Proposal, said, guess）
 
 DEMO, MOCK = "示範畫面", "示意畫面"
 P_GOAL, P_FIRST, P_ROAD, P_CONFIRM = "您要的結果", "第一個月", "怎麼走", "確認與回覆"
+P_SAVE, PAINS, SCENE_MAX = "算給您看", (1, 4), 90
 HYPE = ("強大", "無縫", "大幅提升", "顛覆", "賦能", "業界領先", "領先業界", "完美", "革命性", "一站式", "最先進")
 OUTCOMES, FEELS, WEEKS, PHASES, WHO, IMPACT_ROWS = (2, 5), (1, 4), (2, 5), (2, 5), (1, 4), (1, 4)
 SHORT_MAX = 44          # 概要頁每件事底下那一句的長度上限
@@ -110,7 +116,7 @@ class Proposal(Deck):
         self._hero = self._goal = self._first = self._road = self._who = self._asks = self._confirm = None
         self._items, self._questions, self._commits = [], [], []
         self._prose, self._explained, self._screens, self._draft = [], set(), [], True
-        self._impact, self._lintonly = None, []
+        self._impact, self._lintonly, self._savings = None, [], None
 
     @staticmethod
     def _check_purposes(purposes):
@@ -373,6 +379,33 @@ class Proposal(Deck):
             raise ProposalError("impact() 的 rows 每列要是 (哪件事, 現在, 之後)")
         self._impact = dict(total=total, unit=unit, rows=rows, basis=basis, source=source, title=title)
 
+    def savings(self, scene, pains, source, inputs=None, price=None, basis=_sv.BASIS, title="算給您看：以前和之後差在哪"):
+        """算給您看（選配）：照 AI GO Sales Demo「算算能省多少」的邏輯與算式，依**使用者給的情境**估算。放在第一個月之後。
+        scene＝使用者給的情境（一兩句：誰在做、量大概多少、卡在哪；≤ 90 字，印在試算頁）。
+        pains＝[dict(q, before, after, answer="")] 1～4 題，**不用數字**：q＝用客戶的話問的痛點；answer＝他的回答
+          （例：「十幾通以上」；沒問到就不寫）；before＝以前怎麼做；after＝之後怎麼做（只寫做得到的事）。
+        inputs＝{格: said(數字)｜guess(低, 高, why=怎麼推的)}（選配）。格：people／orders／minutes／inquiries／errors／amount，
+          假設 rate／wage／margin 沒給用公版預設。**客戶講過的用 said()；沒講的依情境推估範圍用 guess()，why 必填**；
+          推不出來的那一格就不放——給幾格算幾格。完全不給＝只出「會差在哪」那一頁，不出數字。
+        price＝dict(amount, per="年"｜"月", source)（選配）：有來源的價格才放，會多一塊「回本門檻」。
+        source＝情境與數字的來源（哪次會議、誰說的），進承諾清單；basis＝這是估算、什麼時候確認。
+        沒呼叫 impact() 時，估出來的每月效益會自動放進第 2 頁概要的數字列。"""
+        self._need("savings()", scene=scene, source=source, basis=basis, title=title)
+        self._short("savings()", title)
+        if len(self._plain(scene)) > SCENE_MAX:
+            raise ProposalError(f"savings() 的 scene ≤ {SCENE_MAX} 字：一兩句講情境就好，細節放在各格的 why")
+        pains = [dict(x) for x in pains]
+        self._count("savings()", pains, PAINS, "題目")
+        for i, x in enumerate(pains, 1):
+            for k in ("q", "before", "after"):
+                if not self._plain(x.get(k)):
+                    raise ProposalError(f"savings() 第 {i} 題沒有 {k}：每題要有問題、以前怎麼做、之後怎麼做")
+        try:
+            est = _sv.estimate(inputs, price)
+        except _sv.SavingsError as e:
+            raise ProposalError("savings()：" + e.args[0]) from None
+        self._savings = dict(scene=scene, pains=pains, source=source, basis=basis, title=title, est=est)
+
     def commit(self, phrase, source):
         """承諾清單：文字裡出現的每個時間、日期、金額、保障、頻率，都登記「原文片語＋來源」。
         phrase 要和文件裡的字一模一樣（含數字與單位）；source＝會議紀錄、公司條款或使用者確認（例：「12/5 會議，老闆同意」）。"""
@@ -450,6 +483,19 @@ class Proposal(Deck):
             isrc = self._plain(im["source"])
             rows.append(("成效", f"{self._plain(im['total'])} {self._plain(im['unit'])}（{self._plain(im['basis'])}）", isrc))
             rows += [("成效", f"{self._plain(a)}：{self._plain(b)} → {self._plain(c)}", isrc) for a, b, c in im["rows"]]
+        sv = self._savings
+        if sv:
+            ssrc, e = self._plain(sv["source"]), sv["est"]
+            rows.append(("試算", f"情境：{self._plain(sv['scene'])}", ssrc))
+            rows += [("試算", f"{x['label']} {x['text']} {x['unit']}〔{x['kind']}" + (f"：{x['why']}" if x["why"] else "") + "〕",
+                      "公版（AI GO Sales Demo 試算）" if x["kind"] == _sv.DEFAULT else ssrc) for x in e["rows"]]
+            for label, key in (("每月多出的效益", "monthly"), ("一年省下的時數", "yearly_hours"), ("省下的人力成本／年", "labor"),
+                               ("救回訂單的毛利／年", "recovered")):
+                if e[key]:
+                    rows.append(("成效", f"{label} {e[key]}（{self._plain(sv['basis'])}）", ssrc + "；算式同 AI GO Sales Demo"))
+            if e["breakeven"]:
+                b = e["breakeven"]
+                rows.append(("金額", f"{b['label']} {b['how']} ＝ 每月 {b['monthly']}；" + "；".join(f"{a} {v}" for a, v, _ in b["need"]), b["source"]))
         pl, P = self._plan, self.plans
         if pl and not pl.get("skip"):
             psrc = f"公版方案表 {P['version']}（references/plans.md）"
@@ -536,6 +582,14 @@ class Proposal(Deck):
             bar = (f'<div class="p-impact"><div class="tot"><span>{escape(self._plain(im["title"]))}</span>'
                    f'<b>{escape(self._plain(im["total"]))}</b><span>{escape(self._plain(im["unit"]))}</span></div>'
                    f'<div><ul>{lis}</ul><small>{escape(self._plain(im["basis"]))}</small></div></div>')
+        sv = self._savings
+        if not im and sv and (sv["est"]["monthly"] or sv["est"]["monthly_hours"]):
+            e = sv["est"]
+            tot, unit = (e["monthly"], "元／每月") if e["monthly"] else (e["monthly_hours"], "小時／每月")
+            lis = "".join(f"<li>{escape(self._plain(x['before']))} → <b>{escape(self._plain(x['after']))}</b></li>" for x in sv["pains"][:3])
+            bar = (f'<div class="p-impact"><div class="tot"><span>估算每月多出</span><b>{escape(tot.rsplit(" ", 1)[0])}</b>'
+                   f'<span>{unit}</span></div><div><ul>{lis}</ul><small>{escape(self._plain(sv["basis"]))}；'
+                   f'數字怎麼來的見「{P_SAVE}」那兩頁。</small></div></div>')
         path = "".join(f'<li><b>{escape(self._plain(a))}</b>{escape(self._plain(b))}</li>' for a, b, _ in r["phases"])
         fit = "" if pl.get("skip") else self.plans["names"][_pl.index(pl["fit"], self.plans)]
         meta = (f'<span>整體{escape(self._plain(r["total"]))}（{escape(self._plain(r["basis"]))}）</span>'
@@ -583,6 +637,48 @@ class Proposal(Deck):
             # 總覽頁已經收過這件事的文字；補充畫面（also）的文字只出現在這一頁，要列入檢查
             lede = escape(self._plain(text)) if when else t(text, "補充畫面")
             self._page(P_FIRST, escape(self._plain(title)), lede, body, kicker=kicker, bg="soft")
+
+        # 算給您看（選配）：① 不用數字的會差在哪 → ② 依情境估的數字（每格標來源）＋回本門檻
+        if sv:
+            e = sv["est"]
+            rows_ = ""
+            for i, x in enumerate(sv["pains"], 1):
+                # 題目、回答、以前是在講客戶現在的狀況，不是我們的承諾：只查用語，不當成要登記來源的承諾
+                self._lintonly += [self._plain(x.get(k)) for k in ("q", "answer", "before")]
+                ans = self.chip("您的情況：" + t(x["answer"]), "info") if self._plain(x.get("answer")) else ""
+                rows_ += (f'<div class="p-pain"><div class="q"><span class="n">{i}</span><div><b>{t(x["q"])}</b>{ans}</div></div>'
+                          f'<div class="was"><span>以前</span>{t(x["before"])}</div>'
+                          f'<div class="now"><span>之後</span>{t(x["after"], "之後")}</div></div>')
+            more = "下一頁照您的情況估成時間和錢。" if e["any"] or e["breakeven"] else "這一頁不用任何數字；想算成時間和錢，告訴我大概的量就能估。"
+            self._page(P_SAVE, t(sv["title"], "試算標題"), "不用給數字也能看：先看這幾件事以前和之後怎麼做。" + more,
+                       f'<div class="p-pains">{rows_}</div>')
+            if e["any"] or e["breakeven"]:
+                self._lintonly += [self._plain(sv["scene"]), self._plain(sv["basis"])] + [x["why"] for x in e["rows"]]
+                kinds = {_sv.SAID: "ok", _sv.GUESS: "warn", _sv.DEFAULT: ""}
+                trs = [[f"<b>{escape(x['label'])}</b>", f"{escape(x['text'])} <small>{escape(x['unit'])}</small>",
+                        self.chip(x["kind"], kinds[x["kind"]]) + (f" <small>{escape(x['why'])}</small>" if x["why"] else "")]
+                       for x in e["rows"]]
+                stats = "".join(f"<div><b>{escape(v)}</b><span>{k}</span></div>" for k, v in (
+                    ("每人每天多出的時間", e["per_person"]), ("全公司一年省下的時數", e["yearly_hours"]),
+                    ("省下的人力成本／年", e["labor"]), ("救回訂單的毛利／年", e["recovered"])) if v)
+                big = (f'<div class="tot"><b>{escape(e["monthly"])}</b><span>每個月多出的效益（省下的人力＋救回的毛利）</span></div>'
+                       if e["monthly"] else "")
+                box = f'<div class="p-est">{big}<div class="st">{stats}</div></div>' if big or stats else ""
+                if e["breakeven"]:
+                    b = e["breakeven"]
+                    need = "".join(f"<li>{a} <b>{escape(v)}</b><small>{escape(how)}</small></li>" for a, v, how in b["need"])
+                    box += (f'<div class="p-even"><div class="k">回本門檻</div><p>{escape(b["label"])} {escape(b["how"])} ＝ 每月 <b>{escape(b["monthly"])}</b>'
+                            f'<small>（{escape(b["source"])}）</small></p><ul>{need}</ul>'
+                            + (f'<div class="cv">{self.chip(b["cover"], "info")}</div>' if b["cover"] else "") + "</div>")
+                fine = (f'<div class="small p-est-note">{escape(self._plain(sv["basis"]))}。{_sv.FORMULA}'
+                        + (_sv.DEFAULT_SOURCE if any(x["kind"] == _sv.DEFAULT for x in e["rows"]) else "") + "</div>")
+                head = (f"每月大約多出 {escape(e['monthly'])}" if e["monthly"] else
+                        f"每月大約省下 {escape(e['monthly_hours'])}" if e["monthly_hours"] else "要賺回多少才打平")
+                lede = "情境：" + escape(self._plain(sv["scene"])) + (
+                    "　標「依情境推估」的是我們估的範圍，不是您給的數字，請直接糾正。" if e["guessed"] else "")
+                table = self.table(["項目", "數字", "怎麼來的"], trs, ["250px", "190px", "auto"], "p-inputs")
+                self._page(P_SAVE, head, lede, self.row(f'<div class="grow">{table}</div>', f'<div class="p-est-side">{box}</div>', gap=36) + fine,
+                           kicker=f"{P_SAVE} · 照您的情況估")
 
         # 怎麼走
         steps = "".join(f'<li><div class="when">{escape(self._plain(a))}</div><h3>{t(b, "階段")}</h3>'

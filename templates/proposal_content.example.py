@@ -88,6 +88,18 @@ p.impact(total="20–30", unit="小時／每月",
                ("取貨找單", "翻訂單本", "報名字就找到")],
          basis="預估，以實際使用後的數字確認", source="12/5 會議，依老闆說的每日單量估算（範例）")
 
+# ── 算給您看（選配）：照 AI GO Sales Demo「算算能省多少」的算式，依使用者給的情境估算；放在第一個月之後（proposal.md「算給您看」）
+#    pains 不用數字（題目｜以前｜之後）。inputs 每格標來源：客戶講過的 said(…)；沒講、依情境推估的 guess(低, 高, why=怎麼推的)；
+#    推不出來的那一格不放——給幾格算幾格，完全不給就只出「以前和之後」那一頁。有價格與來源才加 price=dict(amount, per, source)（回本門檻）
+#    和上面的 p.impact() 擇一就好：兩個都有時，概要頁的數字列用 p.impact() 的
+# from proposal_kit import said, guess
+# p.savings(scene="老闆娘和兩位門市同仁接單；平日一天三四十張預訂，節日前常漏單。",
+#           pains=[dict(q="同一張預訂，要抄幾次？", answer="三次", before="訂單本、生產單、取貨單各抄一次", after="LINE 傳一句話就成單，生產單自動排好"),
+#                  dict(q="客人來取貨，找單要多久？", before="翻訂單本", after="報名字就找到")],
+#           inputs=dict(people=said(3), orders=said(30, 40, note="老闆說三四十張"),
+#                       minutes=guess(4, 6, why="接電話抄單約三分鐘，加上抄生產單")),
+#           source="12/5 會議＋依情境推估（範例）")
+
 # ── 誰來幫您（選配）：term＝公版名詞，卡片裡自動放解釋；points 可以是 (一句話, 這不是什麼) ──
 #    回覆時間、保障（退款、不收費）這類承諾，**公司正式條款有寫才放，照條款原文**，並在下面 p.commit 登記來源
 p.who(cards=[dict(title="專屬工程師（FDE）", term="FDE",
