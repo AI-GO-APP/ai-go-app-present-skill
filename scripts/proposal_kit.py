@@ -11,6 +11,7 @@
     p = Proposal(client="晴天烘焙坊", by="王小明", meeting="2026-12-05", reply_via="LINE")
     p.hero("訂單都在同一個地方，**不靠誰的記憶**", lead="…")
     p.goal(title=…, outcomes=[(標題, 說明), …])                       # 您要的結果（必填）
+    p.market(skip="原因")                                              # 現在大家怎麼做（公版市場數據，**自動放**；不放才寫這行）
     p.first(title=…, feels=[dict(when="第 2–3 週", title=…, text=…, screen=p.mock("mocks/a.png", "…"),
                                  limit="…不是…")], weeks=[("第 1 週", "…"), …])      # 第一個月（必填）
     p.roadmap(title=…, total="約 4–6 個月", basis="現場評估後確認各階段細節", source="12/5 會議",
@@ -29,7 +30,7 @@
     p.commit("30 分鐘內有人回覆", source="公版：技術支援條款")           # 承諾清單：文字裡的每個時間／數字／保障
     p.write()                         # 草稿；承諾清單經使用者核准後 p.write(approved_by="王小明 2026-12-06")
 
-頁序固定（寫的順序不影響）：封面 → 概要（一頁看完）→ 目錄 → 您要的結果 → 第一個月（總覽＋每張畫面一頁）→ 算給您看（選配）→ 怎麼走 → 適合的方案（建議＋方案比較）
+頁序固定（寫的順序不影響）：封面 → 概要（一頁看完）→ 目錄 → 您要的結果 → 現在大家怎麼做（公版數據，自動）→ 第一個月（總覽＋每張畫面一頁）→ 算給您看（選配）→ 怎麼走 → 適合的方案（建議＋方案比較）
 → 誰來幫您 → 想請您幫忙的
 → 名詞說明 → 完整工作清單 → 確認與回覆 → 封底。
 
@@ -49,6 +50,7 @@ HERE = Path(__file__).resolve().parent
 if str(HERE) not in sys.path:
     sys.path.insert(0, str(HERE))
 import glossary as _gl  # noqa: E402
+import market as _mk  # noqa: E402
 import plans as _pl  # noqa: E402
 import savings as _sv  # noqa: E402
 from deck_kit import LOGO, PROPOSAL, Deck  # noqa: E402
@@ -97,7 +99,7 @@ class Proposal(Deck):
     """業務提案。16:9（1600×900），樣式沿用 deck.css＋proposal.css；內容區約 1392×650。"""
 
     def __init__(self, client, by, meeting, by_title="AI GO 系統顧問", company="適才科技 URFiT", reply_via="LINE",
-                 app="", made=None, doc="需求確認表", allow=(), glossary=None, plans=None):
+                 app="", made=None, doc="需求確認表", allow=(), glossary=None, plans=None, market=None):
         """client＝客戶名（照客戶自己的叫法）；by＝署名的顧問（收回覆的人）；meeting＝這份提案依據的那次會議日期（ISO）。
         reply_via＝客戶用什麼回覆（LINE、Email…）；app＝已有 demo app 時的 App 名（沒有就不填）；
         doc＝這份文件對客戶的名稱；allow＝這次放行的詞（客戶自己會講的內部講法）。"""
@@ -112,7 +114,8 @@ class Proposal(Deck):
             raise ProposalError(f"會議日 {self.meeting} 在製作日 {self.made} 之後：提案是會議後整理的")
         self.glossary = glossary or _gl.load()
         self.plans = plans or _pl.load()
-        self._plan = None
+        self.marketdata = market or _mk.load()
+        self._plan, self._market_skip = None, ""
         self._hero = self._goal = self._first = self._road = self._who = self._asks = self._confirm = None
         self._items, self._questions, self._commits = [], [], []
         self._prose, self._explained, self._screens, self._draft = [], set(), [], True
@@ -228,6 +231,14 @@ class Proposal(Deck):
             if len(o) != 2 or not self._plain(o[0]) or not self._plain(o[1]):
                 raise ProposalError("goal() 的 outcomes 每個要是 (結果, 說明)")
         self._goal = dict(title=title, outcomes=outcomes, lead=lead, context=context, note=note)
+
+    def market(self, skip):
+        """現在大家怎麼做：公版市場數據一頁（references/market.md），**不用呼叫就會自動放**在「您要的結果」之後。
+        這位客戶不適合放（例：他已經決定要做、只談細節）→ p.market(skip="原因")，原因會印在承諾清單裡。
+        數字與說法一律讀公版數據表，不在提案裡改。"""
+        if not self._plain(skip):
+            raise ProposalError('market() 只用來不放這一頁，要寫原因：p.market(skip="原因")；要放就不用呼叫')
+        self._market_skip = self._plain(skip)
 
     def first(self, title, feels, weeks, lead="", also=None):
         """第一個月（必填）：客戶最先感受到的幾件事＋首月逐週怎麼走。有畫面的事另外各一頁。
@@ -506,6 +517,12 @@ class Proposal(Deck):
             rows.append(("方案", f"方案比較表：{len(P['names'])} 種方案的條件與成本整張放進簡報", psrc))
         elif pl:
             rows.append(("方案", f"不放方案頁：{pl['skip']}", "使用者確認"))
+        mk = self.marketdata
+        if self._market_skip:
+            rows.append(("市場數據", f"不放「現在大家怎麼做」：{self._market_skip}", "使用者確認"))
+        else:
+            rows += [("市場數據", f"{x['who']} {x['num']}：{x['text']}", f"{x['source']}（{x['sample']}）；公版 {mk['version']}")
+                     for x in mk["rows"]]
         for ph, source in self._commits:
             kind = next((k for k, rx in PROMISES if rx.search(ph)), "承諾")
             rows.append((kind, ph, source))
@@ -612,6 +629,21 @@ class Proposal(Deck):
             + f'<div class="p-outs" style="grid-template-columns:repeat({2 if n in (2, 4) else 3},1fr)">{outs}</div>' \
             + (self.note(t(g["note"], "範圍說明")) if self._plain(g["note"]) else "")
         self._page(P_GOAL, t(g["title"], "目標"), t(g["lead"], "目標導言"), body)
+
+        # 現在大家怎麼做（公版市場數據，自動放）：上排三個數字，下排是做出來之後管不管得到
+        if not self._market_skip:
+            mk = self.marketdata
+
+            def num(x):
+                return f'<span class="num">{escape(x["num"])}</span>'
+            top = "".join(f'<div><span class="who">{escape(x["who"])}</span>{num(x)}<p>{escape(x["text"])}</p></div>'
+                          for x in _mk.pick(_mk.BUILD, mk))
+            low = "".join(f'<div>{num(x)}<div><span class="who">{escape(x["who"])}</span><p>{escape(x["text"])}</p></div></div>'
+                          for x in _mk.pick(_mk.LOOSE, mk))
+            src = "；".join(f'{escape(x["source"])}（{escape(x["sample"])}）' for x in mk["rows"])
+            self._page(P_GOAL, "不買現成的，用 AI 自己做", "用 AI 做公司自己的工具，已經有不少公司開始了，做的人也不一定是工程師。",
+                       f'<div class="p-mk">{top}</div><div class="p-mk-loose"><h3>做得出來，<br>不一定管得到</h3>{low}</div>'
+                       f'<div class="p-mk-src">來源：{src}</div>', kicker=f"{P_GOAL} · 現在大家怎麼做")
 
         # 第一個月：總覽（每件事哪一週＋逐週）→ 有畫面的各一頁
         cards = ""
@@ -822,6 +854,7 @@ class Proposal(Deck):
         pl = self._plan
         print("方案：" + (f"不放（{pl['skip']}）" if pl.get("skip") else f"建議「{pl['fit']}」"
                         + (f"，另一個選擇「{pl['alt']}」" if pl["alt"] else "") + f"；公版 {self.plans['version']}"))
+        print("市場數據：" + (f"不放（{self._market_skip}）" if self._market_skip else f"公版 {self.marketdata['version']}（references/market.md）"))
         shots = [f"{s['kind']} {s['path'].name}" for s in self._screens]
         print("畫面：" + ("、".join(shots) if shots else "沒有（純文字）"))
         if self._draft:

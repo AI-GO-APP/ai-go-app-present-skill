@@ -30,7 +30,7 @@ description: >
 | **整合測試** | 同上（頁數看結果） | 專案負責人、驗收；交付前 | **這次實際跑**：每頁、每個可點 UI、每條端到端流程都點一次並判斷合不合理；通過的逐條文字、未通過與疑慮逐項截圖（references/integration-test.md） |
 | **測試指引** | A4 直式 PDF（可列印填寫） | 客戶端要動手測的人（店長、客服、QA）；交付測試／驗收前 | 不同身分與帳號、一條流程一頁（步驟＋**每步預期畫面**＋勾選）、權限檢查、判定標準、**回報方式**、總檢查清單與問題回報單（references/test-guide.md） |
 | **進度報告** | 文字訊息（可補附圖） | FDE 給客戶；一週一則、週會前 48 小時 | 這週做好了什麼、怎麼驗、要決定的事、何時回覆（references/progress-report.md） |
-| **業務提案** | 16:9 簡報 PDF（另一份） | 還沒簽約的客戶決策者；會議後、報價前 | **第 2 頁概要（一頁看完）** → 您要的結果 → 第一個月 → 怎麼走 → **適合的方案**（AI GO 不只有線上版，預設要放）→ 誰來幫忙 → 完整工作清單 → 照這樣進行就回覆；**不需要已經有 app**（示範畫面／示意畫面／純文字）；每個時間、數字、保障都要有來源（references/proposal.md） |
+| **業務提案** | 16:9 簡報 PDF（另一份） | 還沒簽約的客戶決策者；會議後、報價前 | **第 2 頁概要（一頁看完）** → 您要的結果 → 現在大家怎麼做（公版市場數據 references/market.md，自動放）→ 第一個月 → 怎麼走 → **適合的方案**（AI GO 不只有線上版，預設要放）→ 誰來幫忙 → 完整工作清單 → 照這樣進行就回覆；**不需要已經有 app**（示範畫面／示意畫面／純文字）；每個時間、數字、保障都要有來源（references/proposal.md） |
 
 16:9 簡報類（操作說明／測試報告／功能展示／整合測試）多選時**合成一份**，順序固定：功能展示 → 測試報告 → 整合測試 → 操作說明。
 測試指引是 A4 直式的**另一份** PDF，不合進簡報。業務提案是**另一份** 16:9 簡報 PDF（同一套母版），不和交付文件的簡報合成。操作影片**一個用途一支** MP4（1920×1080，片頭／章節／片尾字卡、燒入字幕、MP4 章節、同名 SRT）。
@@ -295,6 +295,7 @@ python <skill>/scripts/progress.py progress.json [--ui disc/ui.json] [--out "AI 
 | `scripts/record_desktop.py` | 操作影片錄影（桌面，退路）：ffmpeg 錄視窗／螢幕／區域，`say`／`did`／`chapter` 記字幕（Windows） |
 | `scripts/video_post.py` ＋ `video_zoom.py` | 影片後製：快轉靜止與載入、每步前凍結到字幕讀完、片頭／章節／片尾字卡、燒入字幕與點擊圈、MP4 章節、SRT、成片總表；檔名規則。功能展示另外加鏡頭：每一步推近、做完拉回、同一區連續操作就橫移（`--zoom`、`--zoom-scale`） |
 | `scripts/proposal_kit.py` ＋ `proposal.css` | 業務提案（16:9 簡報，另一份）：`Proposal` 沿用 `Deck` 的母版與元件，頁序固定（封面 → 概要 → 目錄 → 您要的結果 → 第一個月＋每張畫面一頁 → 算給您看（選配）→ 怎麼走 → 適合的方案（建議＋比較）→ 誰來幫您 → 想請您幫忙的 → 名詞說明 → 完整工作清單 → 確認與回覆 → 封底）；缺必填、工作沒掛階段、承諾沒來源、內部講法與推銷語、密鑰會擋；公版名詞自動附解釋；沒核准只出草稿（每頁有草稿標記） |
+| `scripts/market.py` | 公版市場數據表（`references/market.md`）的讀取與查詢：`python market.py` 印出數字、分母、來源與被追問時怎麼答 |
 | `scripts/plans.py` | AI GO 方案表（`references/plans.md`）的讀取與查詢：`python plans.py`、`python plans.py "線上版"` |
 | `scripts/glossary.py` | 公版名詞表（`references/glossary.md`）的讀取與查詢：`python glossary.py FDE`、`--scan 草稿.txt` |
 | `scripts/savings.py` | 「算給您看」的試算：算式、常數、公版假設同 AI GO Sales Demo 的 `SavingsCalculator.tsx`；`said()`／`guess()` 標每格數字的來源，範圍一路算到結果，有價格才算回本門檻 |
@@ -314,6 +315,7 @@ python <skill>/scripts/progress.py progress.json [--ui disc/ui.json] [--out "AI 
 | `references/test-guide.md` | 測試指引：和整合測試／操作說明的差別、TG0～TG6、頁序與 API、判定與統計 |
 | `references/video.md` | 操作影片：格式選擇、錄法（網頁腳本／桌面）、V1～V4、GV 成片檢查、字幕寫法、桌面錄影與 computer use |
 | `references/proposal.md` | 業務提案：和功能展示的差別、PP0～PP5、GP1 承諾清單核准、G4 逐頁目視、畫面三種來源、頁序與 API、寫法 |
+| `references/market.md` | 公版市場數據表：企業、新創、員工用 AI 自己做工具的調查；分母、來源、樣本、為什麼不放別的數字 |
 | `references/plans.md` | AI GO 方案表（公版）：線上版、地端／私有雲安裝版、AI 用線上或自己跑的條件與成本；怎麼依資安政策與現有設備選方案 |
 | `references/glossary.md` | 公版名詞表（所有對客戶的文件共用）：要解釋的詞與「不是什麼」、統一說法、時間的寫法 |
 | `references/progress-report.md` | 進度報告：要問的兩件事、訊息格式、附圖、上下兩段、用語規則、安全規則 |

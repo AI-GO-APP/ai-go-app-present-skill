@@ -18,6 +18,7 @@ SCRIPTS = Path(__file__).resolve().parent.parent / "scripts"
 sys.path.insert(0, str(SCRIPTS))
 import deck_kit as dk  # noqa: E402
 import glossary as gl  # noqa: E402
+import market as mk  # noqa: E402
 import plans as pl  # noqa: E402
 import proposal_kit as pk  # noqa: E402
 
@@ -61,13 +62,49 @@ class ProposalTests(unittest.TestCase):
         self.assertEqual(pages[2][1], "toc-slide")
         self.assertEqual(pages[-1][1], "back-slide")
         titles = [re.sub(r"<[^>]+>", "", t) for t in re.findall(r"<h2>(.*?)</h2>", html)]
-        self.assertEqual(titles, ["訂單都在同一個地方", "目錄", "每一張訂單都不會漏", "第一個月先看到的事", "先接單，再對帳", "建議用「線上版」",
+        self.assertEqual(titles, ["訂單都在同一個地方", "目錄", "每一張訂單都不會漏", "不買現成的，用 AI 自己做", "第一個月先看到的事", "先接單，再對帳", "建議用「線上版」",
                                   "AI GO 不只有線上版：5 種方案", "想請您幫忙的，只有這幾件",
                                   "名詞說明", "完整工作清單", "照這樣進行，回覆小安就好"])
         self.assertIn("在 LINE 回覆小安：「照這樣進行」", html)
         self.assertIn("例如「A2 要改」", html)
-        self.assertIn("slides 13", log)
+        self.assertIn("slides 14", log)
         self.assertIn("承諾清單", log)
+
+    # ── 現在大家怎麼做（公版市場數據，自動放）──
+    def test_market_page_is_automatic(self):
+        p = self.base()
+        html, log = self.write(p)
+        page = html[html.index('<div class="p-mk">'):]
+        page = page[:page.index("</section>")]
+        data = mk.load()
+        for x in data["rows"]:                      # 數字、分母、說法、來源、樣本都要在同一頁
+            for k in ("num", "who", "text", "source", "sample"):
+                self.assertIn(x[k], page)
+        rows = [c for c in p.commitments() if c[0] == "市場數據"]
+        self.assertEqual(len(rows), len(data["rows"]))
+        self.assertTrue(all(str(data["version"]) in c[2] for c in rows))
+        self.assertIn(f"市場數據：公版 {data['version']}", log)
+
+    def test_market_page_can_be_skipped_with_a_reason(self):
+        p = self.base()
+        p.market(skip="客戶已經決定要做")
+        html, log = self.write(p)
+        self.assertNotIn('<div class="p-mk">', html)
+        self.assertIn("slides 13", log)
+        self.assertIn(("市場數據", "不放「現在大家怎麼做」：客戶已經決定要做", "使用者確認"), p.commitments())
+        with self.assertRaisesRegex(pk.ProposalError, "要寫原因"):
+            p.market(skip="")
+
+    def test_market_table_rules(self):
+        text = mk.FILE.read_text(encoding="utf-8")
+        f = self.tmp / "market.md"
+        for bad, msg in ((text.replace("版本：", "日期："), "版本"),
+                         (text.replace("| 企業受訪者 |", "|  |"), "分母"),
+                         (text.replace("| 管不到 | 60%", "| 自己做 | 60%"), "位置")):
+            f.write_text(bad, encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, msg):
+                mk.load(f)
+        self.assertFalse([r for r in mk.load()["rows"] if "95%" in r["num"]])
 
     def test_toc_groups_are_the_four_parts(self):
         html, _ = self.write(self.base())
@@ -377,7 +414,7 @@ class ProposalTests(unittest.TestCase):
         self.assertIn("示意畫面：" + gl.define("示意畫面")[1], html)
         self.assertIn('alt="示意畫面：預訂單"', html)
         self.assertIn('<div class="kicker">第一個月 · 第 2 週</div><h2>預訂變成訂單</h2>', html)
-        self.assertIn("slides 15", log)
+        self.assertIn("slides 16", log)
         with self.assertRaisesRegex(pk.ProposalError, "找不到畫面檔"):
             p.mock(self.tmp / "none.png", "x")
 
