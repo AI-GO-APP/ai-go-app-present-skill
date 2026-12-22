@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """ai-go-app-present：AI GO 方案表（references/plans.md）的讀取與查詢（標準函式庫）。
 
-方案表是唯一來源：這裡只把 markdown 的方案比較表讀進來，給 proposal_kit.py 的「適合的方案」頁用，也可以單獨查：
+方案表是唯一來源。內部對方案、做報價單時查；業務提案不放價格方案頁：
 
     python plans.py                       # 列出方案名與版本
     python plans.py "地端安裝版＋AI 仍用線上"   # 印出這個方案的每一項
